@@ -27,6 +27,10 @@ To install mdquiet in Applications, open the disk image in `src-tauri/target/rel
 
 Choose **Open notebook** in the sidebar or **Open file** in the document menu. **New Draft** starts an unnamed note. Its first explicit save chooses a filename. Named files autosave. If a file changes externally while you have edits, use **Review changes** to inspect both copies. Revision history restores to a separate file.
 
+Use the sun or moon button beside **Rich / Raw** to switch appearance. Your choice is remembered. To follow macOS again, choose **Document actions → Settings → Appearance → system**.
+
+In **Rich**, Markdown pipe tables display as rows and columns. Click a cell to edit its Markdown, then press **Esc** to see the formatted table again. **Raw** shows the entire file as Markdown.
+
 | Shortcut | Action |
 | --- | --- |
 | Cmd+O / Cmd+Shift+O | Open a file / notebook |

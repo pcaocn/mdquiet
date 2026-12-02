@@ -16,6 +16,7 @@ body {
     sans-serif;
 }
 main {
+  color-scheme: light;
   --paper: #fff;
   --side: #f5f5f3;
   --ink: #212624;
@@ -41,20 +42,6 @@ main[data-theme="dark"] {
   --accent: #9ad8bc;
   --code: #28352f;
   --tint: #273e33;
-}
-@media (prefers-color-scheme: dark) {
-  main[data-theme="system"] {
-    color-scheme: dark;
-    --paper: #1c2220;
-    --side: #202724;
-    --ink: #e8efeb;
-    --soft: #a9b6ae;
-    --edge: #3b4640;
-    --active: #294c41;
-    --accent: #9ad8bc;
-    --code: #28352f;
-    --tint: #273e33;
-  }
 }
 button,
 input,
@@ -408,4 +395,29 @@ h3 {
 }
 .cm-editor:not(.cm-focused) .cm-activeLine {
   background: transparent;
+}
+
+.md-table {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 4px;
+}
+.md-table table {
+  border-collapse: collapse;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.md-table th,
+.md-table td {
+  border: 1px solid var(--edge);
+  padding: 4px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.md-table th {
+  background: var(--side);
+}
+.md-table code {
+  background: var(--code);
 }

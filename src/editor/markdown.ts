@@ -21,6 +21,7 @@ import {
 } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { linter, lintKeymap, type Diagnostic } from "@codemirror/lint";
+import { richTables } from "./tables";
 import { decode } from "./format";
 
 export const mode = new Compartment();
@@ -42,6 +43,7 @@ function decorations(view: EditorView) {
       to: visible.to,
       enter(n) {
         const { from, to, name } = n;
+        if (name === "Table") return false;
         if (from === to) return;
         if (/^ATXHeading[1-6]$/.test(name)) {
           ranges.push(
@@ -85,7 +87,7 @@ const rich = ViewPlugin.define(
 );
 export function presentation(isRich: boolean) {
   return isRich
-    ? [rich, highlightActiveLine()]
+    ? [richTables, rich, highlightActiveLine()]
     : EditorView.editorAttributes.of({ class: "raw-mode" });
 }
 

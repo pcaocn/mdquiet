@@ -203,3 +203,46 @@ test("switching notes while autosave is pending keeps writes attached to each fi
     localStorage.clear();
   }
 });
+
+test("pasted tables respect alignment, escaped pipes and missing cells, and fenced examples stay literal", () => {
+  const source = [
+    "Left | Center | Right",
+    ":--- | :---: | ---:",
+    "a\\|b | *middle* | `code`",
+    "last | |",
+    "",
+    "```md",
+    "| example |",
+    "| --- |",
+    "```",
+  ].join("\n");
+  const view = new EditorView({ state: documentState("", true) });
+  try {
+    view.dispatch({
+      changes: { from: 0, insert: source },
+      selection: { anchor: source.length },
+      userEvent: "input.paste",
+    });
+    expect(view.dom.querySelectorAll("table")).toHaveLength(1);
+    const rows = view.dom.querySelectorAll("tr");
+    expect([...rows[0].cells].map((c) => c.style.textAlign)).toEqual([
+      "left",
+      "center",
+      "right",
+    ]);
+    expect([...rows[1].cells].map((c) => c.textContent)).toEqual([
+      "a|b",
+      "middle",
+      "code",
+    ]);
+    expect(rows[1].querySelector("em")?.textContent).toBe("middle");
+    expect(rows[1].querySelector("code")?.textContent).toBe("code");
+    expect([...rows[2].cells].map((c) => c.textContent)).toEqual([
+      "last",
+      "",
+      "",
+    ]);
+  } finally {
+    view.destroy();
+  }
+});

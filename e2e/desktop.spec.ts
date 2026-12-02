@@ -170,3 +170,83 @@ test("ten-thousand-line note supports a heading quick fix and a literal code pas
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("toolbar toggles the effective theme and remembers the choice after restart", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: "Dark mode", exact: true });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const paper = () =>
+    page.locator("main").evaluate((el) => getComputedStyle(el).backgroundColor);
+  const dark = await paper();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  expect(await paper()).not.toBe(dark);
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  expect(await paper()).toBe(dark);
+  await page.getByRole("button", { name: "Document actions" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  const appearance = page.getByLabel("Appearance");
+  await expect(appearance).toHaveValue("dark");
+  await appearance.selectOption("system");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+});
+
+test("Rich renders the comparison table and cell edits preserve the source", async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "mdquiet-table-"));
+  const path = join(root, "spec.md");
+  const source = [
+    '| | quick ("End") | highscore ("Home") |',
+    "| --- | --- | --- |",
+    "| Score per game (mean) | 4,726,478 | **5,666,758** |",
+    "| Lines per game | **31,943** | 25,941 |",
+    "| Tetrises per game | 11.9 | **308.6** |",
+    "| Points per line | 148 | **218** |",
+    "| Early deaths (died under 3,000 lines) | **0/100** | 6/100 |",
+  ].join("\r\n");
+  try {
+    await writeFile(path, source);
+    await desktop(page, root);
+    await page.getByRole("button", { name: "spec.md", exact: true }).click();
+    const table = page.getByRole("table");
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "",
+      'quick ("End")',
+      'highscore ("Home")',
+    ]);
+    await expect(table.getByRole("row")).toHaveCount(6);
+    await expect(table.getByRole("cell")).toHaveCount(15);
+    await expect(table.locator("strong")).toHaveText([
+      "5,666,758",
+      "31,943",
+      "308.6",
+      "218",
+      "0/100",
+    ]);
+    await page.getByRole("button", { name: "Raw", exact: true }).click();
+    await expect(table).toHaveCount(0);
+    await expect(page.locator(".cm-line")).toHaveText(source.split("\r\n"));
+    await page.getByRole("button", { name: "Rich", exact: true }).click();
+    await table.getByRole("cell", { name: "4,726,478", exact: true }).click();
+    await expect(table).toHaveCount(0);
+    await page.keyboard.type("~");
+    await page.keyboard.press("Escape");
+    await expect(
+      table.getByRole("cell", { name: "~4,726,478", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press(mod + "+s");
+    await expect
+      .poll(() => readFile(path, "utf8"))
+      .toBe(source.replace("4,726,478", "~4,726,478"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

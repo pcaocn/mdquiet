@@ -19,7 +19,7 @@ Quick Open (`Cmd+K`) shows recent files, matches filenames and relative paths, a
 
 ## Writing and checking Markdown
 
-Mount one CodeMirror editor. Raw view shows every character. Rich view styles the same text and reveals markup on the active line. Use Rich on first launch. The toolbar switch and `Cmd+E` update one app-wide preference stored in app data. Apply the last choice to every note opened or reopened, including after a restart. Switching views preserves the selection and undo history. Use standard Markdown headings and list markers. Start with CommonMark plus task lists and tables. Show tables as editable source in the first release. Use the same syntax rules for styling, section navigation, and checking.
+Mount one CodeMirror editor. Raw view shows every character. Rich view styles the same text and reveals markup on the active line. Use Rich on first launch. The toolbar switch and `Cmd+E` update one app-wide preference stored in app data. Apply the last choice to every note opened or reopened, including after a restart. Switching views preserves the selection and undo history. Use standard Markdown headings and list markers. Start with CommonMark plus task lists and tables. Render pipe tables in Rich view. Click a cell to edit the underlying Markdown and press Escape to return to the table. The toolbar offers a persistent light/dark switch, with system appearance available in Settings. Use the same syntax rules for styling, section navigation, and checking.
 
 | Editing action | Default behavior |
 | --- | --- |
