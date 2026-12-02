@@ -53,13 +53,19 @@ Automate file round trips, including a one-word edit in fixtures with CRLF, BOM,
 
 ## Design references
 
-| Product | Idea adapted for mdquiet |
-| --- | --- |
-| OneNote | Notebook, section, and page browsing mapped to real folders and files. |
-| Obsidian | Quick switching, recent notes, and heading navigation. |
-| Joplin | Revision recovery and external editing. |
-| Anarlog | Reusable document structure through editable templates. |
-| Logseq | References to a specific passage and discovery of incoming links. |
-| Inkdrop | Back/Forward navigation that remembers the writing position. |
-| Memos | Immediate draft capture and literal code paste. |
-| VS Code | Markdown-aware selection, link checks, relative image paths, and visible diffs. |
+| Product | What to study | How it applies to mdquiet |
+| --- | --- | --- |
+| Obsidian | The closest product comparison. A vault is a local folder of Markdown files. Live Preview and Source mode both support editing, and the vault refreshes after external changes. [File storage](https://obsidian.md/help/data-storage) · [Editing modes](https://obsidian.md/help/edit-and-read) | Use it to benchmark opening an existing folder, switching between Rich and Raw, navigating by filename or heading, and picking up edits from another app. |
+| OneNote | Notebook → section → page navigation. | Keep the familiar browsing order in one sidebar. A notebook opens a real folder, a section opens a subfolder, and a page opens its Markdown file. |
+| Inkdrop | Its CodeMirror 6 editor shows how cursor movement, fenced code, and Markdown rendering work in a technical note. It supports Mermaid previews and stores notes in PouchDB. [Editor and renderer](https://forum.inkdrop.app/t/inkdrop-desktop-v6-0-0/5571) · [Storage](https://developers.inkdrop.app/guides/access-the-local-database) | Compare selection, paste, undo, and Back/Forward navigation. Preserve `mermaid` fences as editable source in v1. Diagram rendering is a candidate for later evaluation. |
+| Anarlog | The desktop app uses Tauri 2, React, TypeScript, and Vite. Meeting records live in local SQLite. The community app is MIT-licensed, and enterprise components carry separate terms. [Desktop source](https://github.com/fastrepl/anarlog/tree/main/apps/desktop) · [Storage](https://anarlog.so/about/) · [Licensing](https://github.com/fastrepl/anarlog/blob/main/LICENSING.md) | Study how the React frontend calls native Rust code when organizing the desktop app. Adapt its recurring-document templates as ordinary editable Markdown files. |
+| Joplin | Its database-backed notes support external editing and revision history. Restoring a revision creates a separate note. [Architecture](https://joplinapp.org/help/dev/spec/architecture/) · [Revision recovery](https://joplinapp.org/help/apps/note_history/) | Open the actual file in the external editor. Restore an older revision to a sibling Markdown file so the writer can inspect both versions. |
+| Logseq OG | OG is the file-based Markdown outliner. The main Logseq project develops the database-backed edition. The outliner exposes incoming references to individual passages. [Project split](https://github.com/logseq/docs/blob/master/db-version-changes.md) · [File-based edition](https://github.com/logseq/og) | Borrow passage-level navigation. Use standard relative links to Markdown headings and let readers find documents that cite them. |
+| Memos | Quick capture before choosing a title, plus literal paste inside code blocks. [Capture](https://usememos.com/features) · [Editor behavior](https://github.com/usememos/editor/blob/main/docs/architecture.md) | Start with a recoverable unnamed draft. Preserve clipboard text when pasting a command, log, or Markdown example into a fence. |
+| VS Code | Section-aware selection, local link validation, relative image paths, and visible diffs. [Markdown editing](https://code.visualstudio.com/docs/languages/markdown) | Copy a heading with its full section. Flag broken file and heading links, store pasted images as local assets, and show the changed lines when reviewing external edits. |
+
+### Milestone 1 editor comparison
+
+1. Prepare a Markdown sample with a heading, inline formatting across two lines, a nested list, and a fenced code block. Keep an untouched copy for comparison.
+2. Try the sample in Obsidian and Inkdrop. Move across formatting markers with the arrow keys, select across the two formatted lines, paste indented text inside the fence, and undo. Record where the cursor lands and what text is selected or restored.
+3. Repeat in mdquiet, switching between Rich and Raw with the selection active. Check that the selection covers the same source text, pasted code is literal, and undo restores the original content. Finally, change one word, save, and compare the file with the untouched copy. Only that word should differ.
