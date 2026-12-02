@@ -1,3 +1,4 @@
+import { imageContext, imageNote } from "../editor/inline";
 import { EditorView } from "@codemirror/view";
 
 import {
@@ -54,6 +55,12 @@ export class Workspace {
     }
     this.active = this.sessions.values().next().value ?? this.make("");
   }
+  private imageSource(path: string | null) {
+    const root = this.notebook.root;
+    return path && root && path.startsWith(root.replace(/\/$/, "") + "/")
+      ? path
+      : null;
+  }
   make(
     raw: string,
     path: string | null = null,
@@ -64,7 +71,13 @@ export class Workspace {
       id,
       path,
       base,
-      documentState(raw, this.rich, this.options, this.notebook.config),
+      documentState(
+        raw,
+        this.rich,
+        this.options,
+        this.notebook.config,
+        this.imageSource(path),
+      ),
       raw.startsWith("\uFEFF"),
       disk.write,
       backup,
@@ -98,6 +111,9 @@ export class Workspace {
       this.view.dispatch({
         effects: [
           mode.reconfigure(presentation(this.rich)),
+          imageContext.reconfigure(
+            imageNote.of(this.imageSource(this.active.path)),
+          ),
           assists.reconfigure(writing(this.options, this.notebook.config)),
         ],
       });
@@ -197,6 +213,7 @@ export class Workspace {
       this.rich,
       this.options,
       this.notebook.config,
+      this.imageSource(note.path),
     );
     s.base = note.revision;
     s.bom = note.raw.startsWith("\uFEFF");

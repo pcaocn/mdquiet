@@ -24,6 +24,8 @@ async function desktop(page: Page, root: string) {
           const raw = await readFile(path, "utf8");
           return { path, raw, revision: digest(raw) };
         }
+        case "read_note_image":
+          return [...(await readFile(join(root, args.relative)))];
         case "save_note": {
           const raw = await readFile(path, "utf8"),
             revision = digest(raw);
@@ -50,7 +52,14 @@ async function desktop(page: Page, root: string) {
           currentWebview: { label: "main" },
         },
         transformCallback: () => 1,
-        invoke: (window as unknown as { native: Function }).native,
+        invoke: async (cmd: string, args: unknown) => {
+          const value = await (
+            window as unknown as { native: Function }
+          ).native(cmd, args);
+          return cmd === "read_note_image"
+            ? new Uint8Array(value).buffer
+            : value;
+        },
       },
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
     });
@@ -250,3 +259,149 @@ test("Rich renders the comparison table and cell edits preserve the source", asy
     await rm(root, { recursive: true, force: true });
   }
 });
+
+for (const theme of ["light", "dark"] as const) {
+  for (const width of [620, 1060]) {
+    test(`technical note rendering and editable source in ${theme} at ${width}px`, async ({
+      page,
+    }, testInfo) => {
+      const root = await mkdtemp(join(tmpdir(), "mdquiet-render-"));
+      const file = join(root, "spec.md");
+      const source = await readFile("tests/fixtures/rendering.md", "utf8");
+      const raw = "\uFEFF" + source.replaceAll("\n", "\r\n");
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      try {
+        await writeFile(file, raw);
+        await writeFile(
+          join(root, "trace.png"),
+          Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ZkAAAAASUVORK5CYII=",
+            "base64",
+          ),
+        );
+        await page.emulateMedia({ colorScheme: theme });
+        await page.setViewportSize({
+          width,
+          height: 800,
+        });
+        await desktop(page, root);
+        await page
+          .getByRole("button", { name: "spec.md", exact: true })
+          .click();
+        const editor = page.getByLabel("Markdown document");
+        const scroll = page.locator(".cm-scroller");
+        await expect(editor.locator(".heading-2").first()).toHaveText(
+          "Setext heading",
+        );
+        const sizes = await Promise.all(
+          [1, 2, 3, 4, 5, 6].map((i) =>
+            editor
+              .locator(".heading-" + i)
+              .first()
+              .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+          ),
+        );
+        expect(sizes).toEqual([...new Set(sizes)].sort((a, b) => b - a));
+        await expect(
+          editor.locator(".md-link").filter({ hasText: "datasheet" }),
+        ).toHaveAttribute("title", "https://example.org/part");
+        await expect(
+          editor.locator(".md-link").filter({ hasText: "reference" }),
+        ).toHaveAttribute("title", "https://example.org/guide");
+        const contrast = await editor
+          .locator(".md-link")
+          .first()
+          .evaluate((el) => {
+            const luminance = (rgb: string) => {
+              const channels = rgb
+                .match(/[\d.]+/g)!
+                .slice(0, 3)
+                .map((v) => {
+                  const c = Number(v) / 255;
+                  return c <= 0.04045
+                    ? c / 12.92
+                    : ((c + 0.055) / 1.055) ** 2.4;
+                });
+              return (
+                channels[0] * 0.2126 +
+                channels[1] * 0.7152 +
+                channels[2] * 0.0722
+              );
+            };
+            const a = luminance(getComputedStyle(el).color);
+            const b = luminance(
+              getComputedStyle(el.closest("main")!).backgroundColor,
+            );
+            return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          });
+        expect(contrast).toBeGreaterThanOrEqual(4.5);
+        await expect(editor).toContainText("an escaped * and 10 < 20");
+        await expect(editor.locator(".md-Strikethrough")).toHaveCSS(
+          "text-decoration-line",
+          "line-through",
+        );
+        await expect(editor.locator(".md-quote-line").first()).toContainText(
+          "differential",
+        );
+        const box = editor.getByRole("checkbox", { name: "Incomplete task" });
+        await box.click();
+        await expect(
+          editor.getByRole("checkbox", { checked: true }),
+        ).toHaveCount(2);
+        await page.keyboard.press(mod + "+s");
+        await expect
+          .poll(() => readFile(file, "utf8"))
+          .toBe(raw.replace("[ ] Repeat", "[x] Repeat"));
+        await page.keyboard.press(mod + "+z");
+        await page.keyboard.press(mod + "+s");
+        await expect.poll(() => readFile(file, "utf8")).toBe(raw);
+        await scroll.evaluate((el) => (el.scrollTop = 680));
+        await expect(editor.getByRole("separator")).toHaveCount(1);
+        await expect(
+          editor.locator(".md-code-line").filter({ hasText: "printf" }),
+        ).toContainText("**literal** | a > b");
+        await expect(
+          editor.locator(".md-code-line").filter({ hasText: "indented" }),
+        ).toContainText("indented **literal**");
+        const table = editor.getByRole("table");
+        await expect(table.locator("s")).toHaveText("44");
+        await expect(table.locator(".md-link")).toHaveAttribute(
+          "title",
+          "https://example.org/guide",
+        );
+        await expect(table.locator("th").last()).toHaveCSS(
+          "text-align",
+          "right",
+        );
+        expect(
+          await scroll.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        ).toBe(true);
+        await expect(
+          editor.getByRole("img", { name: "Scope trace" }),
+        ).toBeAttached();
+        await expect(
+          editor.locator(".md-image").filter({ hasText: "Unavailable plot" }),
+        ).toBeAttached();
+        await testInfo.attach(theme + "-rendering", {
+          body: await page.screenshot(),
+          contentType: "image/png",
+        });
+        await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        await expect(editor).toContainText("<span>literal HTML</span>");
+        await expect(
+          editor.locator(".md-code-line").filter({ hasText: "A --> B" }),
+        ).toHaveCount(1);
+        await page.getByRole("button", { name: "Raw", exact: true }).click();
+        await expect(
+          editor.locator(".md-table,.md-image,.md-task"),
+        ).toHaveCount(0);
+        await page.getByRole("button", { name: "Rich", exact: true }).click();
+        expect(await readFile(file, "utf8")).toBe(raw);
+        expect(errors).toEqual([]);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+  }
+}

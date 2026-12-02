@@ -59,3 +59,32 @@ fn notebook_boundaries_and_ignored_paths() {
         assert!(validate(&dir.path().join("jump/x.md"), Some(dir.path()), false).is_err());
     }
 }
+
+#[test]
+fn images_resolve_relative_to_the_note_within_its_notebook() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let notes = root.join("notes");
+    fs::create_dir(&notes).unwrap();
+    let note = notes.join("design.md");
+    fs::write(&note, "").unwrap();
+    let png = b"\x89PNG\r\n\x1a\n";
+    fs::write(root.join("plot.png"), png).unwrap();
+    assert_eq!(
+        read_image(&root, &note, "../plot.png".as_ref()).unwrap(),
+        png
+    );
+    fs::write(root.join("bad.png"), b"not an image").unwrap();
+    assert!(read_image(&root, &note, "../bad.png".as_ref()).is_err());
+    assert!(read_image(&root, &note, &root.join("plot.png")).is_err());
+    let other = tempfile::tempdir().unwrap();
+    let outside = other.path().join("plot.png");
+    fs::write(&outside, png).unwrap();
+    let outside_note = outside.with_extension("md");
+    assert!(read_image(&root, &outside_note, "plot.png".as_ref()).is_err());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(outside, notes.join("alias.png")).unwrap();
+        assert!(read_image(&root, &note, "alias.png".as_ref()).is_err());
+    }
+}

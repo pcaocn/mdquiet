@@ -3,7 +3,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::Write,
+    io::{Read, Write},
     path::{Path, PathBuf},
 };
 use tempfile::NamedTempFile;
@@ -57,6 +57,46 @@ pub fn validate(path: &Path, root: Option<&Path>, granted: bool) -> Result<PathB
         return Err("File is outside the selected notebook.".into());
     }
     Ok(full)
+}
+pub fn read_image(root: &Path, note: &Path, relative: &Path) -> Result<Vec<u8>> {
+    if !note.starts_with(root) || relative.is_absolute() {
+        return Err("Choose an image inside the open notebook.".into());
+    }
+    let path = note
+        .parent()
+        .ok_or("Missing parent")?
+        .join(relative)
+        .canonicalize()
+        .map_err(err)?;
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !path.starts_with(root)
+        || !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp")
+        || !path.is_file()
+    {
+        return Err("Choose a PNG, JPEG, GIF or WebP inside the open notebook.".into());
+    }
+    const LIMIT: u64 = 16 * 1024 * 1024;
+    let file = fs::File::open(path).map_err(err)?;
+    if file.metadata().map_err(err)?.len() > LIMIT {
+        return Err("Image exceeds 16 MiB.".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(LIMIT + 1).read_to_end(&mut bytes).map_err(err)?;
+    let valid = match ext.as_str() {
+        "png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "jpg" | "jpeg" => bytes.starts_with(&[0xff, 0xd8, 0xff]),
+        "gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+        "webp" => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(&b"WEBP"[..]),
+        _ => false,
+    };
+    if !valid || bytes.len() as u64 > LIMIT {
+        return Err("Unsupported image.".into());
+    }
+    Ok(bytes)
 }
 pub fn list(root: &Path, all: bool) -> Vec<String> {
     let mut walk = WalkBuilder::new(root);

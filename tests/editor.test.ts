@@ -246,3 +246,26 @@ test("pasted tables respect alignment, escaped pipes and missing cells, and fenc
     view.destroy();
   }
 });
+
+test("reference edits refresh table and prose together; ordered lists use their authored start", () => {
+  const source =
+    "\nSee [spec][doc].\n\n| Link |\n| --- |\n| [spec][doc] |\n\n[doc]: /v1\n\n3. one\n1. two\n\n~~~\n# literal\n";
+  const view = new EditorView({ state: documentState(source, true) });
+  try {
+    const destinations = () =>
+      [...view.dom.querySelectorAll(".md-link")].map((el) =>
+        el.getAttribute("title"),
+      );
+    expect(destinations()).toEqual(["/v1", "/v1"]);
+    const from = source.indexOf("/v1");
+    view.dispatch({ changes: { from, to: from + 3, insert: "/v2" } });
+    expect(destinations()).toEqual(["/v2", "/v2"]);
+    expect(view.dom.textContent).toContain("4. two");
+    expect(
+      view.dom.querySelector(".md-code-line")?.parentElement?.textContent,
+    ).toContain("# literal");
+    expect(view.dom.querySelector(".heading-1")).toBeNull();
+  } finally {
+    view.destroy();
+  }
+});

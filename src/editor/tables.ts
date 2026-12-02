@@ -8,6 +8,8 @@ import { Decoration, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 
+import { imageNote, inlineHTML, loadImages, references } from "./inline";
+
 const editTable = StateEffect.define<number | null>();
 const editing = StateField.define<number | null>({
   create: () => null,
@@ -25,46 +27,22 @@ const editing = StateField.define<number | null>({
   },
 });
 
-// Render only recognized inline styles. Everything else stays literal text.
-function appendInline(
-  parent: HTMLElement,
-  node: SyntaxNode,
-  state: EditorState,
-) {
-  let at = node.from;
-  for (let child = node.firstChild; child; child = child.nextSibling) {
-    parent.append(state.doc.sliceString(at, child.from));
-    const tag = {
-      StrongEmphasis: "strong",
-      Emphasis: "em",
-      InlineCode: "code",
-    }[child.name];
-    if (tag) {
-      const element = document.createElement(tag);
-      appendInline(element, child, state);
-      parent.append(element);
-    } else if (child.name !== "EmphasisMark" && child.name !== "CodeMark") {
-      parent.append(
-        state.doc.sliceString(
-          child.name === "Escape" ? child.from + 1 : child.from,
-          child.to,
-        ),
-      );
-    }
-    at = child.to;
-  }
-  parent.append(state.doc.sliceString(at, node.to));
-}
-
 class TableWidget extends WidgetType {
   constructor(
     readonly node: SyntaxNode,
     readonly source: string,
+    readonly definitions: string,
+    readonly note: string | null,
   ) {
     super();
   }
   eq(other: TableWidget) {
-    return this.node.from === other.node.from && this.source === other.source;
+    return (
+      this.node.from === other.node.from &&
+      this.source === other.source &&
+      this.definitions === other.definitions &&
+      this.note === other.note
+    );
   }
   toDOM(view: EditorView) {
     const { state } = view;
@@ -106,7 +84,10 @@ class TableWidget extends WidgetType {
           if (cells[column]) cells[column].dataset.pos = String(part.to);
         } else if (part.name === "TableCell" && cells[column]) {
           cells[column].dataset.pos = String(part.from);
-          appendInline(cells[column], part, state);
+          cells[column].innerHTML = inlineHTML(
+            state.doc.sliceString(part.from, part.to).replace(/\\\|/g, "|"),
+            state,
+          );
         }
       }
     }
@@ -120,6 +101,7 @@ class TableWidget extends WidgetType {
       });
       view.focus();
     };
+    loadImages(wrapper, view);
     return wrapper;
   }
 }
@@ -143,6 +125,8 @@ function renderedTables(state: EditorState) {
             widget: new TableWidget(
               n.node,
               state.doc.sliceString(n.from, n.to),
+              references(state).source,
+              state.facet(imageNote),
             ),
           }).range(n.from, n.to),
         );
@@ -160,7 +144,8 @@ const tableDecorations = StateField.define({
       [tr.startState.selection, tr.state.selection].some((s) =>
         s.ranges.some((r) => !r.empty),
       );
-    return tr.docChanged ||
+    return tr.startState.facet(imageNote) !== tr.state.facet(imageNote) ||
+      tr.docChanged ||
       expandedSelectionMoved ||
       tr.startState.field(editing, false) !== tr.state.field(editing) ||
       syntaxTree(tr.startState) !== syntaxTree(tr.state)

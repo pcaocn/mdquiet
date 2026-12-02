@@ -193,6 +193,24 @@ async fn read_note(state: State<'_, Shared>, path: PathBuf) -> Result<Option<Not
     Ok(Some(note))
 }
 #[tauri::command]
+async fn read_note_image(
+    state: State<'_, Shared>,
+    note: PathBuf,
+    relative: PathBuf,
+) -> Result<tauri::ipc::Response> {
+    let (root, note) = {
+        let w = lock(&state)?;
+        (
+            w.grants
+                .root
+                .clone()
+                .ok_or("Open the image’s notebook first.")?,
+            w.permitted(&note)?,
+        )
+    };
+    files::read_image(&root, &note, &relative).map(tauri::ipc::Response::new)
+}
+#[tauri::command]
 async fn save_note(
     state: State<'_, Shared>,
     path: PathBuf,
@@ -416,6 +434,7 @@ pub fn run() {
             choose_folder,
             choose_file,
             read_note,
+            read_note_image,
             save_note,
             search_notes,
             versions,
