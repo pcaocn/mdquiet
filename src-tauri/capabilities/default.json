@@ -1,0 +1,10 @@
+{
+  "identifier": "main",
+  "description": "Primary editor window",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-close",
+    "core:window:allow-destroy"
+  ]
+}
