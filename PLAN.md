@@ -13,11 +13,13 @@ mdquiet is a small, local Markdown editor for macOS. Open a file or folder you a
 
 Support creating and renaming files, moving them to the system Trash, revealing them in Finder, and opening them in an external editor. Opening a single file from Finder grants access to that file. Opening its enclosing folder as a notebook is a separate explicit action. In repository folders, respect ignore rules when listing and searching, with a way to show ignored Markdown files.
 
+Find (`Cmd+F`) opens a temporary search bar for the active note in either view. Enter advances to the next match, Shift+Enter goes back, and Escape closes the bar and returns focus to the editor. Search the live buffer so unsaved edits are included.
+
 Quick Open (`Cmd+K`) shows recent files, matches filenames and relative paths, and offers an explicit create-file result. Folder-wide text search shows the matching passage and opens at the match. Go to Heading navigates the current file. Back and Forward restore the cursor and scroll position. Copy Relative Path is relative to the notebook root. Copy Section as Markdown includes its heading, any subordinate sections, and their original markup.
 
 ## Writing and checking Markdown
 
-Mount one CodeMirror editor. Raw view shows every character. Rich view styles the same text and reveals markup on the active line. Switch views with `Cmd+E` while preserving the selection and undo history. Use standard Markdown headings and list markers. Start with CommonMark plus task lists and tables. Show tables as editable source in the first release. Use the same syntax rules for styling, section navigation, and checking.
+Mount one CodeMirror editor. Raw view shows every character. Rich view styles the same text and reveals markup on the active line. Use Rich on first launch. The toolbar switch and `Cmd+E` update one app-wide preference stored in app data. Apply the last choice to every note opened or reopened, including after a restart. Switching views preserves the selection and undo history. Use standard Markdown headings and list markers. Start with CommonMark plus task lists and tables. Show tables as editable source in the first release. Use the same syntax rules for styling, section navigation, and checking.
 
 | Editing action | Default behavior |
 | --- | --- |
@@ -71,13 +73,18 @@ CodeMirror owns the live text, selection, and undo history. React displays the f
 
 ### First runnable slice
 
-Use `npm run tauri dev` to open a window, choose one real Markdown file through a native picker, and display it in CodeMirror. Implement Rich/Raw switching and verify selection and undo before adding disk writes. Then implement explicit save and its round-trip tests, followed by autosave, external-change handling, and draft recovery. Add the folder tree and search once this file loop passes. Use Vitest for editor transactions, `cargo test` for file operations, and a packaged `npm run tauri build` for the Finder launch checks.
+Use `npm run tauri dev` to open a window, choose one real Markdown file through a native picker, and display it in CodeMirror. Implement Rich/Raw switching and verify selection and undo before adding disk writes. Then implement explicit save and its round-trip tests, followed by autosave, external-change handling, and draft recovery. Include in-note Find in the editor prototype. Run both checks below before starting the folder tree and folder-wide search. Use Vitest for editor transactions, `cargo test` for file operations, and a packaged `npm run tauri build` for the Finder launch checks.
+
+**Acceptance checks before sidebar work**
+
+1. Open a real `.md` file, change one word in Rich, switch to Raw, undo, then redo and save. Compare the saved bytes with the original. The only difference should be the edited word.
+2. Keep an unsaved edit in mdquiet and save a different edit to the same file from a second editor. Let the pending autosave run. Verify that the external edit is still on disk, the local edit is recoverable, and the conflict view shows both versions.
 
 ## Milestones
 
 | Milestone | Deliverable | Acceptance check |
 | --- | --- | --- |
-| 1. Editor prototype | Launch the desktop app, edit one sample in both views, and try list continuation, code-fence completion, and a heading quick fix. | Switching views preserves selection and undo. Code examples survive copy and paste verbatim. |
+| 1. Editor prototype | Launch the desktop app, edit one sample in both views, use in-note Find, and try list continuation, code-fence completion, and a heading quick fix. | Choose Raw, restart, and open a different note in Raw. Find visits successive matches and returns focus on Escape. Switching views preserves selection and undo. Code examples survive copy and paste verbatim. |
 | 2. Trustworthy file editing | Single-file and notebook opening, file operations, safe saving, drafts, external-change review, and revision recovery. | An external edit during pending autosave preserves both versions. Switching from A to B cannot write A's content into B. A failed save keeps edits recoverable. |
 | 3. Daily navigation | Notebook sidebar, Quick Open, heading navigation, text search, Back/Forward, external editor handoff, and copy commands. | Distinguish two files with the same name, jump to a match, copy the exact section, and return to the previous cursor position. |
 | 4. First macOS release | Finder integration, light/dark/system appearance, font and line width settings, window state, and a packaged app. | Test cold and warm Finder opens, restart recovery, keyboard-only operation, and responsiveness with a 10,000-line file. Record launch time, idle memory, and installer size. |
