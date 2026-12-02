@@ -2,14 +2,28 @@
 
 A small macOS editor for local Markdown files. Open a folder as a notebook, switch between Rich and Raw, and edit the same files in Finder or another editor. The filename and the Markdown text stay yours.
 
-## Run on macOS
+## Build and open on macOS
 
-Install Node.js 24, a current stable Rust toolchain, and Xcode Command Line Tools. From the repository root run:
+Install Node.js 24, stable Rust with Cargo, and Xcode Command Line Tools once on your Mac.
+
+For your first checkout, run these commands.
+
+```sh
+git clone https://github.com/pcaocn/mdquiet.git
+cd mdquiet
+```
+
+For an existing checkout, run `git pull --ff-only` from the repository root. Then build and open the app.
 
 ```sh
 npm ci
-npm run tauri dev
+npm run tauri build
+open src-tauri/target/release/bundle/macos/mdquiet.app
 ```
+
+To install mdquiet in Applications, open the disk image in `src-tauri/target/release/bundle/dmg/` and drag **mdquiet** to **Applications**.
+
+## Using mdquiet
 
 Choose **Open notebook** in the sidebar or **Open file** in the document menu. **New Draft** starts an unnamed note. Its first explicit save chooses a filename. Named files autosave. If a file changes externally while you have edits, use **Review changes** to inspect both copies. Revision history restores to a separate file.
 
@@ -22,16 +36,25 @@ Choose **Open notebook** in the sidebar or **Open file** in the document menu. *
 | Cmd+K / Cmd+Shift+H | Quick Open or create a note / go to heading |
 | Cmd+[ / Cmd+] | Back / forward |
 
-## Test and package
+Notes are UTF-8 Markdown files. Window preferences and recoverable drafts use persistent webview storage. The native app keeps recent folder grants and up to 30 prior versions per edited file in its application-data directory. Full-text search returns up to 200 matching lines at a time. The implementation plan and later ideas are in [PLAN.md](PLAN.md).
+
+<details>
+<summary>Contributor tools and optional tests</summary>
+
+Run `npm run tauri dev` for a development window with live frontend updates.
 
 ```sh
 npm test
 cargo test --locked --manifest-path src-tauri/Cargo.toml
-npx playwright install chromium
-npm run test:e2e
-npm run tauri build
 ```
 
-Vitest exercises editor transactions and the save queue. Rust tests use temporary directories for file integrity, conflicts and notebook boundaries. Playwright exercises the editor window with temporary files through a test IPC adapter. The macOS workflow also packages the desktop application and exercises Finder document events. Local builds appear under `src-tauri/target/release/bundle/`.
+To run the browser integration tests, install Chromium through Playwright.
 
-Notes are UTF-8 Markdown files. Window preferences and recoverable drafts use persistent webview storage. The native app keeps recent folder grants and up to 30 prior versions per edited file in its application-data directory. Full-text search returns up to 200 matching lines at a time. The implementation plan and later ideas are in [PLAN.md](PLAN.md).
+```sh
+npx playwright install chromium
+npm run test:e2e
+```
+
+The macOS workflow also builds the app and tests opening documents through Finder.
+
+</details>
