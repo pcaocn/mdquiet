@@ -37,9 +37,43 @@ Run live checks after a typing pause. Let the writer finish incomplete syntax. K
 - Opening an existing file and toggling views must leave its bytes intact. Preserve UTF-8 BOM, line endings (including mixed endings on untouched lines), and trailing whitespace across edits. Handle unsupported encodings explicitly before editing.
 - New Draft opens immediately. Recover unnamed drafts after restart and let the first explicit save choose a path. Keep bounded local revision history in app data and restore a selected revision as a separate Markdown file.
 
-## Implementation and milestones
+## Implementation
 
-Use Tauri 2, React, TypeScript, and CodeMirror 6. Rust handles filesystem operations, path validation, watching, and recovery. The frontend owns editor state, presentation, and keyboard navigation. Use a CodeMirror compartment for Raw/Rich switching, the Markdown syntax tree for decorations, and markdownlint diagnostics for suggested fixes. Start search with a folder scan. Pin tested dependencies and commit both lockfiles; keep Tauri core versions and plugin pairs compatible.
+### Main window
+
+Use the macOS mockup as the first running screen. The title bar holds Back/Forward, the active file's path, and a Rich/Raw switch. A collapsible left sidebar holds the notebook picker, Quick Open, folder tree, and New Draft. Give the editor the remaining width. Use the system font for prose, a monospace font for code, and a single muted accent for selection. Show save status in the bottom corner. Put secondary actions such as Reveal in Finder and Copy Relative Path in the file menu or context menu.
+
+### Scaffold and ownership
+
+Start with the standard Tauri 2 React/TypeScript template at the repository root. Keep one frontend package and one Rust crate. Pin tested dependency versions and commit `package-lock.json` and `src-tauri/Cargo.lock`. Keep the Tauri core and plugin packages compatible across both toolchains.
+
+| Location | What belongs there |
+| --- | --- |
+| `src/App.tsx`, `src/styles.css` | Window layout, active document, keyboard shortcuts, and appearance. |
+| `src/components/Editor.tsx`, `src/editor/` | Mount CodeMirror once. Keep the Markdown configuration, Rich-view decorations, typing assists, and lint actions here. |
+| `src/workspace/` | Keep per-document sessions and save timers here. Put typed Tauri calls and event subscriptions in `ipc.ts`. Add navigation history with the sidebar. |
+| `src-tauri/src/lib.rs`, `commands.rs` | Initialize Tauri, register commands, and translate filesystem results into small typed replies. |
+| `src-tauri/src/files.rs` | Resolve selected files, decode bytes, check revisions, and perform saves. Add `watcher.rs` and `recovery.rs` with external editing and drafts. |
+| `src-tauri/src/notebook.rs`, `search.rs` | Walk the selected folder, apply ignore rules, and scan Markdown files for matching lines. Add these with navigation. |
+| `tests/fixtures/` | Small Markdown samples for frontend editing tests and Rust byte-for-byte round-trip tests. |
+
+### Editor behavior
+
+CodeMirror owns the live text, selection, and undo history. React displays the filename, view mode, and save state. Keep the language parser and history installed in both modes. Switch Rich decorations through a CodeMirror compartment. For the prototype, style headings, emphasis, and fenced code. Reveal markup on the caret line and across selected text so copying always uses the source. Run lint after typing pauses and apply an accepted fix as one undoable transaction. Discard diagnostics computed for an older document version.
+
+### Open, edit, save, and recover
+
+1. **Open.** Rust returns a document ID, decoded UTF-8 text, a revision derived from the file bytes, and format metadata. Record the BOM and original separators. When CodeMirror normalizes line breaks, keep a per-document map of the original separators alongside the buffer. Update it with edits and undo. New breaks inherit the nearby convention.
+2. **Edit.** Each text change advances that document's version. Schedule autosave for the named file and version. `Cmd+S` flushes the same queue immediately. Switching files keeps pending edits associated with their original session. Unnamed drafts autosave to app data until the user chooses a path.
+3. **Write.** Send Rust the document ID, expected disk revision, and a snapshot of the editor version, text, and format metadata. Serialize saves per file. Stage the new bytes in the destination directory, recheck the disk revision immediately before replacement, then rename the temporary file into place. On success, update the base revision. Mark the buffer **Saved** only if its current version matches the acknowledged snapshot. Retain newer edits for the next write.
+4. **Handle an external change.** Watch the parent directory so saves made by replacing a file are visible. Re-read the affected path and compare its revision with the last acknowledged write. Reload a clean buffer in place. For a dirty buffer, pause its save queue, retain the local draft, and offer a diff with actions to reload from disk or save a separate copy. A failed write leaves edits recoverable and shows the error with a retry action.
+5. **Close.** Finish pending writes or persist the latest draft before releasing the session. If both fail, keep the window open with the unsaved text. Store settings, drafts, and bounded revision history in app data so opening a notebook adds nothing to its folder.
+
+### First runnable slice
+
+Use `npm run tauri dev` to open a window, choose one real Markdown file through a native picker, and display it in CodeMirror. Implement Rich/Raw switching and verify selection and undo before adding disk writes. Then implement explicit save and its round-trip tests, followed by autosave, external-change handling, and draft recovery. Add the folder tree and search once this file loop passes. Use Vitest for editor transactions, `cargo test` for file operations, and a packaged `npm run tauri build` for the Finder launch checks.
+
+## Milestones
 
 | Milestone | Deliverable | Acceptance check |
 | --- | --- | --- |
@@ -47,7 +81,7 @@ Use Tauri 2, React, TypeScript, and CodeMirror 6. Rust handles filesystem operat
 | 2. Trustworthy file editing | Single-file and notebook opening, file operations, safe saving, drafts, external-change review, and revision recovery. | An external edit during pending autosave preserves both versions. Switching from A to B cannot write A's content into B. A failed save keeps edits recoverable. |
 | 3. Daily navigation | Notebook sidebar, Quick Open, heading navigation, text search, Back/Forward, external editor handoff, and copy commands. | Distinguish two files with the same name, jump to a match, copy the exact section, and return to the previous cursor position. |
 | 4. First macOS release | Finder integration, light/dark/system appearance, font and line width settings, window state, and a packaged app. | Test cold and warm Finder opens, restart recovery, keyboard-only operation, and responsiveness with a 10,000-line file. Record launch time, idle memory, and installer size. |
-| 5. Document maintenance | User-editable Markdown templates, links to files/headings, incoming references, broken-link checks, and screenshot paste to a local asset with a relative link. Add HTML/PDF export after the core workflow is stable. | Links and pasted images work when the folder is opened outside mdquiet. Surface affected references before applying rename repairs. |
+| Later, optional | User-editable Markdown templates, links to files/headings, incoming references, broken-link checks, and screenshot paste to a local asset with a relative link. Add HTML/PDF export after the core workflow is stable. | Links and pasted images work when the folder is opened outside mdquiet. Surface affected references before applying rename repairs. |
 
 Automate file round trips, including a one-word edit in fixtures with CRLF, BOM, trailing spaces, and no final newline. Exercise external writes, renames and deletions, delayed saves, and path handling for nested files and symlinks. Test decorations and section copying with nested headings, lists, selections, and Markdown examples inside code fences.
 
