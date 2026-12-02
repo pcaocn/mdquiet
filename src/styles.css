@@ -1,0 +1,401 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root,
+main {
+  height: 100%;
+  margin: 0;
+}
+body {
+  font:
+    14px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+}
+main {
+  --paper: #fff;
+  --side: #f5f5f3;
+  --ink: #212624;
+  --soft: #656e69;
+  --edge: #d9dedb;
+  --active: #d8ebe6;
+  --accent: #216e5e;
+  --code: #f1f5f3;
+  --tint: #ecf5f1;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  color: var(--ink);
+}
+main[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #1c2220;
+  --side: #202724;
+  --ink: #e8efeb;
+  --soft: #a9b6ae;
+  --edge: #3b4640;
+  --active: #294c41;
+  --accent: #9ad8bc;
+  --code: #28352f;
+  --tint: #273e33;
+}
+@media (prefers-color-scheme: dark) {
+  main[data-theme="system"] {
+    color-scheme: dark;
+    --paper: #1c2220;
+    --side: #202724;
+    --ink: #e8efeb;
+    --soft: #a9b6ae;
+    --edge: #3b4640;
+    --active: #294c41;
+    --accent: #9ad8bc;
+    --code: #28352f;
+    --tint: #273e33;
+  }
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  border-radius: 5px;
+  padding: 5px 8px;
+}
+button:hover:not(:disabled) {
+  background: var(--active);
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+svg {
+  height: 17px;
+  width: 17px;
+  flex: none;
+  stroke-width: 1.6;
+  vertical-align: middle;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--edge);
+  min-height: 45px;
+  background: var(--side);
+}
+header strong {
+  margin-right: 12px;
+  font-size: 16px;
+  letter-spacing: -0.5px;
+}
+.crumb {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0 10px;
+}
+.crumb span,
+small,
+kbd {
+  color: var(--soft);
+}
+.modes {
+  display: flex;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  padding: 2px;
+}
+.modes button {
+  padding: 3px 14px;
+}
+.modes [aria-pressed="true"] {
+  background: var(--active);
+  color: var(--accent);
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+aside {
+  width: clamp(195px, 23vw, 285px);
+  flex: none;
+  background: var(--side);
+  border-right: 1px solid var(--edge);
+  display: flex;
+  flex-direction: column;
+  padding: 14px 9px;
+  gap: 9px;
+}
+.notebook,
+.quick,
+.new {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+}
+.notebook span,
+.quick span {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.notebook,
+.quick {
+  border: 1px solid var(--edge);
+  white-space: nowrap;
+}
+.quick,
+.new {
+  color: var(--soft);
+}
+kbd {
+  font: 11px system-ui;
+}
+.tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  text-align: left;
+  padding: 6px;
+}
+.row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selected {
+  background: var(--active);
+}
+.new {
+  align-self: flex-start;
+}
+.paper {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.editor {
+  flex: 1;
+  min-height: 0;
+}
+.cm-editor {
+  height: 100%;
+  font-size: var(--font-size);
+}
+.cm-editor.cm-focused {
+  outline: 0;
+}
+.cm-editor .cm-scroller {
+  font: inherit;
+  line-height: 1.65;
+  overflow: auto;
+}
+.cm-content {
+  max-width: var(--measure);
+  width: 100%;
+  margin: 0 auto;
+  padding: 34px 26px 45vh;
+  caret-color: var(--accent);
+}
+.cm-line {
+  padding: 0 4px;
+  overflow-wrap: anywhere;
+}
+.heading {
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+.heading-1 {
+  font-size: 1.95em;
+}
+.heading-2 {
+  font-size: 1.4em;
+}
+.heading-3 {
+  font-size: 1.18em;
+}
+.md-StrongEmphasis {
+  font-weight: 700;
+}
+.md-Emphasis {
+  font-style: italic;
+}
+.md-code,
+.md-InlineCode {
+  background: var(--code);
+  font-family: ui-monospace, monospace;
+  font-size: 0.92em;
+}
+.cm-editor .cm-panels,
+.cm-editor .cm-tooltip {
+  background: var(--side);
+  color: var(--ink);
+  border-color: var(--edge);
+}
+.cm-editor .cm-button,
+.cm-editor .cm-textfield {
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--edge);
+}
+footer,
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid var(--edge);
+  padding: 5px 13px;
+}
+footer {
+  justify-content: flex-end;
+  color: var(--soft);
+  font-size: 12px;
+}
+.notice {
+  background: var(--tint);
+  flex-wrap: wrap;
+}
+dialog {
+  padding: 0;
+  width: min(520px, 90vw);
+  max-height: 80vh;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 16px 70px #0003;
+}
+dialog::backdrop {
+  background: #1b29252f;
+}
+.dialog-inner {
+  padding: 21px;
+  position: relative;
+}
+.close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.dialog-inner h2 {
+  font-size: 18px;
+  margin: 0 30px 13px 0;
+}
+h3 {
+  font-size: 14px;
+  color: var(--soft);
+}
+.findbox {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-right: 27px;
+}
+.findbox input,
+.dialog-inner form input,
+.dialog-inner select {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  padding: 7px;
+  border-radius: 5px;
+}
+.findbox input {
+  flex: 1;
+  border: none;
+  min-width: 0;
+}
+.results {
+  max-height: 45vh;
+  overflow: auto;
+}
+.results button,
+.actions button {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+}
+.results button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.results small,
+.actions small {
+  display: block;
+  font-size: 11px;
+  margin-top: 3px;
+}
+.results .current {
+  background: var(--active);
+}
+.actions {
+  display: grid;
+  gap: 2px;
+}
+.actions button {
+  display: block;
+}
+.settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+}
+.diff,
+.preview {
+  max-height: 45vh;
+  overflow: auto;
+  background: var(--code);
+  padding: 8px;
+}
+.diff pre,
+.preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+  margin: 0;
+}
+.added {
+  background: #58b98230;
+}
+.removed {
+  background: #da7e6b35;
+}
+.buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}

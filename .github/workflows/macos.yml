@@ -1,0 +1,51 @@
+name: macOS build and tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: npx playwright install chromium
+      - run: npm run test:e2e
+      - run: npm run tauri build -- --bundles app,dmg
+      - name: Smoke-test Finder cold and warm document opens
+        shell: bash
+        run: |
+          set -eu
+          app="src-tauri/target/release/bundle/macos/mdquiet.app"
+          work="$(mktemp -d)"
+          for name in cold warm; do
+            note="$work/$name.md"
+            echo "# $name" > "$note"
+            open -a "$app" "$note"
+            python3 - "$note" <<'PY'
+          import json, pathlib, sys, time
+          note = str(pathlib.Path(sys.argv[1]).resolve())
+          grants = pathlib.Path.home() / 'Library/Application Support/app.mdquiet.desktop/workspace.json'
+          for _ in range(60):
+              if grants.exists() and note in json.loads(grants.read_text())['files']:
+                  break
+              time.sleep(0.5)
+          else:
+              sys.exit(f'Finder open event was not handled for {note}')
+          PY
+          done
+          du -h src-tauri/target/release/bundle/dmg/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mdquiet-macos
+          path: src-tauri/target/release/bundle/dmg/*.dmg

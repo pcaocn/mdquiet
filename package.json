@@ -1,0 +1,42 @@
+{
+  "name": "mdquiet",
+  "version": "0.1.0",
+  "description": "Minimalist version of markdown editor for notes taking",
+  "scripts": {
+    "test": "vitest run",
+    "tauri": "tauri",
+    "dev": "vite --port 1420 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "test:e2e": "playwright test"
+  },
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@lezer/markdown": "1.8.3",
+    "@tauri-apps/api": "2.13.0",
+    "diff": "9.0.0",
+    "lucide-react": "1.85.0",
+    "markdownlint": "0.42.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@tauri-apps/cli": "2.13.0",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "31.0.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,127 @@
+import { test, expect, type Page } from "@playwright/test";
+import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+const mod = process.platform === "darwin" ? "Meta" : "Control";
+const documentEnd = process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
+const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+async function desktop(page: Page, root: string) {
+  await page.exposeFunction(
+    "native",
+    async (cmd: string, args: Record<string, string>) => {
+      const path = args.path;
+      switch (cmd) {
+        case "notebook":
+          return {
+            root,
+            paths: ["spec.md", "other.md"],
+            recent: [root],
+            config: {},
+          };
+        case "read_note": {
+          const raw = await readFile(path, "utf8");
+          return { path, raw, revision: digest(raw) };
+        }
+        case "save_note": {
+          const raw = await readFile(path, "utf8"),
+            revision = digest(raw);
+          if (revision !== args.base)
+            return { kind: "conflict", disk: { path, raw, revision } };
+          await writeFile(path, args.raw);
+          return { kind: "saved", revision: digest(args.raw) };
+        }
+        case "take_opened":
+          return [];
+        default:
+          if (cmd.startsWith("plugin:")) return 1;
+          throw Error("Unexpected command " + cmd);
+      }
+    },
+  );
+  // Exercise the complete webview UI with real temporary files at the IPC boundary.
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        metadata: {
+          currentWindow: { label: "main" },
+          currentWebview: { label: "main" },
+        },
+        transformCallback: () => 1,
+        invoke: (window as unknown as { native: Function }).native,
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+    });
+  });
+  await page.goto("/");
+}
+test("edit across views, find, save, and reopen another file in the global mode", async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "mdquiet-e2e-")),
+    p = join(root, "spec.md");
+  const raw = "\uFEFF# Design\r\nretry old\nretry once  ";
+  try {
+    await writeFile(p, raw);
+    await writeFile(join(root, "other.md"), "another file");
+    await desktop(page, root);
+    await page.getByRole("button", { name: "spec.md", exact: true }).click();
+    const editor = page.getByLabel("Markdown document");
+    await editor.click();
+    await page.keyboard.press(documentEnd);
+    await page.keyboard.type("changed");
+    await page.getByRole("button", { name: "Raw", exact: true }).click();
+    await page.keyboard.press(mod+"+z");
+    await expect(editor).not.toContainText("changed");
+    await page.keyboard.press(mod+"+Shift+z");
+    await expect(editor).toContainText("changed");
+    await page.keyboard.press(mod+"+s");
+    await expect.poll(() => readFile(p, "utf8")).toBe(raw + "changed");
+    await page.keyboard.press(mod+"+f");
+    const find = page.locator(".cm-search input[name=search]");
+    await find.fill("retry");
+    await find.press("Enter");
+    await find.press("Enter");
+    await find.press("Escape");
+    await expect(find).toHaveCount(0);
+    await expect(editor).toBeFocused();
+    await page.reload();
+    await page.getByRole("button", { name: "other.md", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Raw", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+test("conflict dialog shows both copies and draft survives restart", async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "mdquiet-e2e-")),
+    path = join(root, "spec.md");
+  try {
+    await writeFile(path, "original");
+    await writeFile(join(root, "other.md"), "other");
+    await desktop(page, root);
+    await page.getByRole("button", { name: "spec.md", exact: true }).click();
+    await page.getByLabel("Markdown document").click();
+    await page.keyboard.press(documentEnd);
+    await page.keyboard.type(" local");
+    await writeFile(path, "external edit");
+    await page.getByRole("button", { name: "Review changes" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("external edit");
+    await expect(dialog).toContainText("original local");
+    expect(await readFile(path, "utf8")).toBe("external edit");
+    await page.reload();
+    await expect(page.getByLabel("Markdown document")).toContainText(
+      "original local",
+    );
+    await expect(
+      page.getByRole("button", { name: "Review changes" }),
+    ).toBeVisible();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
