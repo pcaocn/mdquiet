@@ -377,12 +377,13 @@ for (const theme of ["light", "dark"] as const) {
         expect(
           await scroll.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
         ).toBe(true);
-        await expect(
-          editor.getByRole("img", { name: "Scope trace" }),
-        ).toBeAttached();
-        await expect(
-          editor.locator(".md-image").filter({ hasText: "Unavailable plot" }),
-        ).toBeAttached();
+        // CodeMirror mounts only the visible portion of long notes.
+        const trace = editor.getByRole("img", { name: "Scope trace" });
+        await trace.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await expect(trace).toBeInViewport();
+        const missing = editor.locator(".md-image").filter({ hasText: "Unavailable plot" });
+        await missing.scrollIntoViewIfNeeded();
+        await expect(missing).toBeInViewport();
         await testInfo.attach(theme + "-rendering", {
           body: await page.screenshot(),
           contentType: "image/png",
