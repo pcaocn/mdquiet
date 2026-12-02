@@ -26,7 +26,8 @@ jobs:
         shell: bash
         run: |
           set -eu
-          app="src-tauri/target/release/bundle/macos/mdquiet.app"
+          app="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/macos/mdquiet.app"
+          test -d "$app"
           work="$(mktemp -d)"
           for name in cold warm; do
             note="$work/$name.md"
