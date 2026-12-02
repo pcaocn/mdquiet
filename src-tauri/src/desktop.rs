@@ -3,6 +3,7 @@ use notify::{
     event::{CreateKind, ModifyKind, RemoveKind},
     Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher,
 };
+use objc2_foundation::{NSString, NSURL};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -315,8 +316,44 @@ async fn show_file(state: State<'_, Shared>, path: PathBuf, external: bool) -> R
 fn take_opened(state: State<'_, Shared>) -> Result<Vec<PathBuf>> {
     Ok(std::mem::take(&mut lock(&state)?.pending))
 }
+// Launch Services can deliver document URLs before Tauri runs its setup hook.
+#[derive(Default)]
+struct FinderInbox(Mutex<Vec<PathBuf>>);
+
+fn deliver_finder_files(app: &AppHandle) {
+    let Some(workspace) = app.try_state::<Shared>() else {
+        return;
+    };
+    let inbox = app.state::<FinderInbox>();
+    let documents = std::mem::take(&mut *inbox.0.lock().unwrap());
+    if documents.is_empty() {
+        return;
+    }
+    let mut w = workspace.lock().unwrap();
+    for path in documents {
+        match w.grant(path) {
+            Ok(granted) => w.pending.push(granted),
+            Err(e) => eprintln!("Cannot open Finder document: {e}"),
+        }
+    }
+    drop(w);
+    let _ = app.emit("finder-open", ());
+}
+
+fn finder_path(url: &tauri::Url) -> Option<PathBuf> {
+    if url.scheme() != "file" {
+        return None;
+    }
+    // Finder can supply file-reference URLs (/.file/id=...) whose last component
+    // has no extension. Resolve them through Foundation before checking the name.
+    let native = NSURL::URLWithString(&NSString::from_str(url.as_str()))?;
+    let resolved = native.filePathURL()?.path()?;
+    Some(PathBuf::from(resolved.to_string()))
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
+        .manage(FinderInbox::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(|app| {
@@ -371,6 +408,7 @@ pub fn run() {
                 }
             }
             app.manage(Mutex::new(w));
+            deliver_finder_files(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -391,17 +429,32 @@ pub fn run() {
         .expect("start mdquiet");
     app.run(|handle, event| {
         if let tauri::RunEvent::Opened { urls } = event {
-            let state = handle.state::<Shared>();
-            if let Ok(mut w) = state.lock() {
-                for url in urls {
-                    if let Ok(path) = url.to_file_path() {
-                        if let Ok(p) = w.grant(path) {
-                            w.pending.push(p);
-                        }
-                    }
-                }
-            };
-            let _ = handle.emit("finder-open", ());
+            let inbox = handle.state::<FinderInbox>();
+            inbox
+                .0
+                .lock()
+                .unwrap()
+                .extend(urls.iter().filter_map(finder_path));
+            deliver_finder_files(handle);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finder_reference_url_resolves_to_the_selected_markdown_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("design note.md");
+        fs::write(&path, "# Design").unwrap();
+        let file = NSURL::fileURLWithPath(&NSString::from_str(path.to_str().unwrap()));
+        let reference = file.fileReferenceURL().unwrap().absoluteString().unwrap();
+        let url = tauri::Url::parse(&reference.to_string()).unwrap();
+        assert_eq!(
+            finder_path(&url).unwrap().canonicalize().unwrap(),
+            path.canonicalize().unwrap()
+        );
+    }
 }

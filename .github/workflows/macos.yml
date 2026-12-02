@@ -29,11 +29,12 @@ jobs:
           app="$GITHUB_WORKSPACE/src-tauri/target/release/bundle/macos/mdquiet.app"
           test -d "$app"
           work="$(mktemp -d)"
+          trap 'cat "$work/app.stderr" 2>/dev/null || true; ls -l "$HOME/Library/Application Support/app.mdquiet.desktop" 2>/dev/null || true; ls -t "$HOME/Library/Logs/DiagnosticReports"/mdquiet* 2>/dev/null | head -3 || true' ERR
           for name in cold warm; do
             note="$work/$name.md"
             echo "# $name" > "$note"
             started=$(date +%s)
-            open -a "$app" "$note"
+            open --stderr "$work/app.stderr" -a "$app" "$note"
             python3 - "$note" <<'PY'
           import json, pathlib, sys, time
           note = str(pathlib.Path(sys.argv[1]).resolve())
