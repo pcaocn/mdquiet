@@ -399,3 +399,13 @@ h3 {
   flex-wrap: wrap;
   margin-top: 12px;
 }
+
+.raw-mode .cm-scroller {
+  font-family: ui-monospace, "SF Mono", monospace;
+}
+.cm-focused .cm-activeLine {
+  background: var(--tint);
+}
+.cm-editor:not(.cm-focused) .cm-activeLine {
+  background: transparent;
+}

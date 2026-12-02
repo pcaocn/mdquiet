@@ -1,5 +1,8 @@
 use crate::files::{self, Note, Outcome, Result};
-use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{
+    event::{CreateKind, ModifyKind, RemoveKind},
+    Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -182,8 +185,9 @@ async fn read_note(state: State<'_, Shared>, path: PathBuf) -> Result<Option<Not
         return Ok(None);
     }
     let note = files::read(&path)?;
-    if !w.grants.files.contains(&path) {
-        w.grant(path)?;
+    w.watch(path.parent().ok_or("Missing directory")?, false)?;
+    if w.grants.files.insert(path) {
+        w.persist()?;
     }
     Ok(Some(note))
 }
@@ -319,8 +323,29 @@ pub fn run() {
             let handle = app.handle().clone();
             let watcher = notify::recommended_watcher(move |result: notify::Result<Event>| {
                 if let Ok(event) = result {
-                    if !matches!(event.kind, notify::EventKind::Access(_)) {
-                        let _ = handle.emit("disk-change", event.paths);
+                    if matches!(event.kind, EventKind::Access(_)) {
+                        return;
+                    }
+                    let directory_change = matches!(
+                        event.kind,
+                        EventKind::Create(CreateKind::Folder)
+                            | EventKind::Remove(RemoveKind::Folder)
+                    );
+                    let relevant: Vec<_> = event
+                        .paths
+                        .into_iter()
+                        .filter(|path| {
+                            files::markdown(path)
+                                || directory_change
+                                || path
+                                    .file_name()
+                                    .is_some_and(|n| n == ".gitignore" || n == ".markdownlint.json")
+                                || (matches!(event.kind, EventKind::Modify(ModifyKind::Name(_)))
+                                    && path.is_dir())
+                        })
+                        .collect();
+                    if !relevant.is_empty() {
+                        let _ = handle.emit("disk-change", relevant);
                     }
                 }
             })?;

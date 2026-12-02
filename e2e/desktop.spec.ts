@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 const mod = process.platform === "darwin" ? "Meta" : "Control";
-const documentEnd = process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
+const documentEnd =
+  process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 async function desktop(page: Page, root: string) {
   await page.exposeFunction(
@@ -72,13 +73,13 @@ test("edit across views, find, save, and reopen another file in the global mode"
     await page.keyboard.press(documentEnd);
     await page.keyboard.type("changed");
     await page.getByRole("button", { name: "Raw", exact: true }).click();
-    await page.keyboard.press(mod+"+z");
+    await page.keyboard.press(mod + "+z");
     await expect(editor).not.toContainText("changed");
-    await page.keyboard.press(mod+"+Shift+z");
+    await page.keyboard.press(mod + "+Shift+z");
     await expect(editor).toContainText("changed");
-    await page.keyboard.press(mod+"+s");
+    await page.keyboard.press(mod + "+s");
     await expect.poll(() => readFile(p, "utf8")).toBe(raw + "changed");
-    await page.keyboard.press(mod+"+f");
+    await page.keyboard.press(mod + "+f");
     const find = page.locator(".cm-search input[name=search]");
     await find.fill("retry");
     await find.press("Enter");
@@ -121,6 +122,50 @@ test("conflict dialog shows both copies and draft survives restart", async ({
     await expect(
       page.getByRole("button", { name: "Review changes" }),
     ).toBeVisible();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("ten-thousand-line note supports a heading quick fix and a literal code paste", async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "mdquiet-large-")),
+    path = join(root, "spec.md");
+  const text =
+    "##Results\n\n~~~sh\n\n~~~\n" +
+    Array.from({ length: 9995 }, (_, i) => "line " + i).join("\n");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  try {
+    await writeFile(path, text);
+    await desktop(page, root);
+    const start = Date.now();
+    await page.getByRole("button", { name: "spec.md", exact: true }).click();
+    const editor = page.getByLabel("Markdown document");
+    await expect(editor).toContainText("##Results");
+    console.log("10k-line click to visible text:", Date.now() - start, "ms");
+    const problem = page.locator(".cm-lintRange").first();
+    await expect(problem).toBeVisible();
+    await problem.hover();
+    await page.getByRole("button", { name: /Action: Fix/ }).click();
+    await expect(editor).toContainText("## Results");
+    await editor.locator(".cm-line").nth(3).click();
+    const snippet = "  echo '# tag'\n\n    echo '**literal**'";
+    await editor.evaluate((el, content) => {
+      const clipboard = new DataTransfer();
+      clipboard.setData("text/plain", content);
+      el.dispatchEvent(
+        new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: clipboard,
+        }),
+      );
+    }, snippet);
+    await page.keyboard.press(mod + "+s");
+    await expect.poll(() => readFile(path, "utf8")).toContain(snippet);
+    expect(errors).toEqual([]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

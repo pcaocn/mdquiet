@@ -125,22 +125,81 @@ test("fence completion at opening fence only", () => {
 });
 
 test("mixed separators survive inserts, deletions and grouped undo", () => {
-  const raw="one\r\ntwo\nthree\rfour";const view=new EditorView({state:documentState(raw,false)});
+  const raw = "one\r\ntwo\nthree\rfour";
+  const view = new EditorView({ state: documentState(raw, false) });
   try {
-    view.dispatch({changes:{from:3,to:4,insert:""},userEvent:"delete.backward"});
-    view.dispatch({changes:{from:6,to:7,insert:""},userEvent:"delete.backward"});
-    while(undo(view)){}
-    expect(encode(view.state,false)).toBe(raw);
-  } finally {view.destroy();}
+    view.dispatch({
+      changes: { from: 3, to: 4, insert: "" },
+      userEvent: "delete.backward",
+    });
+    view.dispatch({
+      changes: { from: 6, to: 7, insert: "" },
+      userEvent: "delete.backward",
+    });
+    while (undo(view)) {}
+    expect(encode(view.state, false)).toBe(raw);
+  } finally {
+    view.destroy();
+  }
 });
-test("a failed save leaves edits recoverable and allows a retry",async()=>{
-  let writes=0,backup:Backup|null=null;
-  const doc=documentState("old",false);
-  const session=new Session("id","note.md","old",doc,false,async()=>{
-    if(++writes===1)throw Error("disk full");return {kind:"saved",revision:"ok"};
-  },v=>{backup=v},()=>{});
-  session.edit(doc.update({changes:{from:3,insert:" text"}}).state);
-  await session.flush();expect(session.error).toContain("disk full");expect(session.dirty).toBe(true);
-  expect(backup).toMatchObject({raw:"old text"});
-  await session.flush();expect(session.dirty).toBe(false);expect(backup).toBe(null);
+test("a failed save leaves edits recoverable and allows a retry", async () => {
+  let writes = 0,
+    backup: Backup | null = null;
+  const doc = documentState("old", false);
+  const session = new Session(
+    "id",
+    "note.md",
+    "old",
+    doc,
+    false,
+    async () => {
+      if (++writes === 1) throw Error("disk full");
+      return { kind: "saved", revision: "ok" };
+    },
+    (v) => {
+      backup = v;
+    },
+    () => {},
+  );
+  session.edit(doc.update({ changes: { from: 3, insert: " text" } }).state);
+  await session.flush();
+  expect(session.error).toContain("disk full");
+  expect(session.dirty).toBe(true);
+  expect(backup).toMatchObject({ raw: "old text" });
+  await session.flush();
+  expect(session.dirty).toBe(false);
+  expect(backup).toBe(null);
+});
+
+test("switching notes while autosave is pending keeps writes attached to each file", async () => {
+  const { Workspace } = await import("../src/workspace/workspace");
+  const { disk } = await import("../src/workspace/ipc");
+  const { vi } = await import("vitest");
+  const written = new Map<string, string>();
+  const spy = vi
+    .spyOn(disk, "write")
+    .mockImplementation(async (path, _base, raw) => {
+      written.set(path, raw);
+      return { kind: "saved", revision: raw };
+    });
+  const host = document.createElement("div");
+  const ws = new Workspace(() => {});
+  const unmount = ws.mount(host);
+  try {
+    const first = ws.make("A", "/book/a.md", "a"),
+      second = ws.make("B", "/book/b.md", "b");
+    ws.activate(first);
+    ws.view!.dispatch({ changes: { from: 1, insert: " one" } });
+    ws.activate(second);
+    ws.view!.dispatch({ changes: { from: 1, insert: " two" } });
+    await ws.close();
+    expect(Object.fromEntries(written)).toEqual({
+      "/book/a.md": "A one",
+      "/book/b.md": "B two",
+    });
+  } finally {
+    unmount();
+    spy.mockRestore();
+    localStorage.clear();
+  }
 });

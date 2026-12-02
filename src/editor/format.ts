@@ -8,6 +8,16 @@ const breaks = StateField.define<readonly string[]>({
     const restored = tr.effects.filter((e) => e.is(restoreBreaks)).at(-1);
     if (restored) return restored.value;
     if (!tr.docChanged) return current;
+    let changedBreaks = false;
+    tr.changes.iterChanges((from, to, _a, _b, inserted) => {
+      if (
+        inserted.lines > 1 ||
+        tr.startState.doc.lineAt(from).number !==
+          tr.startState.doc.lineAt(to).number
+      )
+        changedBreaks = true;
+    });
+    if (!changedBreaks) return current;
     const next: string[] = [];
     let previous = 0;
     tr.changes.iterChanges((from, to, _a, _b, inserted) => {

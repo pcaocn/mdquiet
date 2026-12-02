@@ -174,7 +174,8 @@ export class Workspace {
     this.notify();
   }
   async check(s: Session) {
-    if (!s.path || s.busy) return;
+    if (!s.path) return;
+    if (s.busy) await s.flush();
     const path = s.path,
       base = s.base;
     const note = await disk.read(path);

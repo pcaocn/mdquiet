@@ -1,5 +1,11 @@
 import { Compartment, EditorState, Prec, type Range } from "@codemirror/state";
-import { EditorView, Decoration, ViewPlugin, keymap } from "@codemirror/view";
+import {
+  EditorView,
+  Decoration,
+  ViewPlugin,
+  keymap,
+  highlightActiveLine,
+} from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import {
   markdown,
@@ -14,7 +20,7 @@ import {
   defaultHighlightStyle,
 } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
-import { linter, type Diagnostic } from "@codemirror/lint";
+import { linter, lintKeymap, type Diagnostic } from "@codemirror/lint";
 import { decode } from "./format";
 
 export const mode = new Compartment();
@@ -78,7 +84,9 @@ const rich = ViewPlugin.define(
   { decorations: (p) => p.decorations },
 );
 export function presentation(isRich: boolean) {
-  return isRich ? rich : [];
+  return isRich
+    ? [rich, highlightActiveLine()]
+    : EditorView.editorAttributes.of({ class: "raw-mode" });
 }
 
 export function completeFence(view: EditorView) {
@@ -206,7 +214,12 @@ export function documentState(
       assists.of(writing(options, config)),
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
       search({ top: true }),
-      keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),
+      keymap.of([
+        ...searchKeymap,
+        ...lintKeymap,
+        ...historyKeymap,
+        ...defaultKeymap,
+      ]),
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({
         "aria-label": "Markdown document",

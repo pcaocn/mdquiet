@@ -31,6 +31,7 @@ jobs:
           for name in cold warm; do
             note="$work/$name.md"
             echo "# $name" > "$note"
+            started=$(date +%s)
             open -a "$app" "$note"
             python3 - "$note" <<'PY'
           import json, pathlib, sys, time
@@ -43,7 +44,10 @@ jobs:
           else:
               sys.exit(f'Finder open event was not handled for {note}')
           PY
+            echo "$name Finder dispatch: $(( $(date +%s) - started )) s" >> "$GITHUB_STEP_SUMMARY"
           done
+          ps -o rss=,comm= -p "$(pgrep -nx mdquiet)" >> "$GITHUB_STEP_SUMMARY"
+          du -h src-tauri/target/release/bundle/dmg/*.dmg >> "$GITHUB_STEP_SUMMARY"
           du -h src-tauri/target/release/bundle/dmg/*.dmg
       - uses: actions/upload-artifact@v4
         with:
