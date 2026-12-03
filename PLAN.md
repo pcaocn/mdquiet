@@ -59,6 +59,16 @@ Opening a standalone file through the native picker grants access to that file. 
 
 ## 3. How CodeMirror turns Markdown into an editable page
 
+### What is CodeMirror?
+
+CodeMirror is a reusable text editor for the web. An application embeds it wherever a user needs to edit text. In mdquiet, that is the large area where you type your note. It runs locally inside the Mac window’s webview, the system component that displays HTML and runs JavaScript. [CodeMirror project](https://codemirror.net/)
+
+CodeMirror 6 comes as a set of packages. Its core tracks the document and selection and connects them to an editable view. The application chooses extensions for capabilities such as undo, search, keyboard commands, and language support. This design is useful for Markdown because the characters you type are both the content of the file and instructions for how parts of it should look. [CodeMirror reference manual](https://codemirror.net/docs/ref/)
+
+Consider pressing **⌘Z** just after checking a task in Rich view. mdquiet drew the checkbox and translated your click into a text edit from `[ ]` to `[x]`. CodeMirror’s history extension recorded that edit, so undo restores the original characters. The same editor handles undo when you type those characters by hand in Raw. React supplies the surrounding toolbar and sidebar, and the workspace sends the resulting Markdown to Rust when it is time to save. [Editor setup](src/editor/markdown.ts) · [Task widget](src/editor/rich.ts)
+
+### From source characters to bold text
+
 Take the line `Measure **gain** again.`. Its source contains four asterisks. In Rich, with the caret on a different line, you see the word **gain** in bold. Move the caret onto that line and the markers become available for editing. Switch to Raw and the markers stay visible everywhere. Here is how the editor produces those three appearances from one string.
 
 **State holds the document.** `documentState` constructs a CodeMirror 6 `EditorState` containing the text, selection, and extensions. A keystroke creates a *transaction* describing the change and the next selection. Applying it produces the next state. The `EditorView` connects that state to the editable browser elements. A selection-only transaction can change what the view displays without making the note dirty.
