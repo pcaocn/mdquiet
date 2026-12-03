@@ -8,7 +8,7 @@ import { Decoration, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 
-import { imageNote, inlineHTML, loadImages, references } from "./inline";
+import { imageNote, inlineHTML, wireInline, references } from "./inline";
 
 const editTable = StateEffect.define<number | null>();
 const editing = StateField.define<number | null>({
@@ -101,7 +101,7 @@ class TableWidget extends WidgetType {
       });
       view.focus();
     };
-    loadImages(wrapper, view);
+    wireInline(wrapper, view);
     return wrapper;
   }
 }

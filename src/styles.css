@@ -18,6 +18,7 @@ body {
 main {
   color-scheme: light;
   --paper: #fff;
+  --keyword: #713e88;
   --highlight: #ffeba3;
   --side: #f5f5f3;
   --ink: #212624;
@@ -35,6 +36,7 @@ main {
 main[data-theme="dark"] {
   color-scheme: dark;
   --paper: #1c2220;
+  --keyword: #d4aae6;
   --highlight: #68531c;
   --side: #202724;
   --ink: #e8efeb;
@@ -527,3 +529,6 @@ h3 {
 .md-table {
   overflow-wrap: anywhere;
 }
+
+.cm-content .md-code-keyword { color: var(--keyword); }
+.cm-content .md-code-value { color: var(--accent); }

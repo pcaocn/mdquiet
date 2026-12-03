@@ -15,6 +15,7 @@ import {
 } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { linter, lintKeymap, type Diagnostic } from "@codemirror/lint";
+import { javascriptLanguage } from "@codemirror/lang-javascript";
 import { tags } from "@lezer/highlight";
 import { imageContext, imageNote } from "./inline";
 import { rich } from "./rich";
@@ -23,6 +24,8 @@ import { richTables, tableHeaderHints } from "./tables";
 import { decode } from "./format";
 
 const markdownColors = HighlightStyle.define([
+  { tag: tags.keyword, class: "md-code-keyword" },
+  { tag: [tags.string, tags.number, tags.bool], class: "md-code-value" },
   { tag: tags.strong, fontWeight: "bold" },
   { tag: tags.emphasis, fontStyle: "italic" },
   { tag: tags.strikethrough, textDecoration: "line-through" },
@@ -167,6 +170,8 @@ export function documentState(
       history(),
       markdown({
         base: commonmarkLanguage,
+        codeLanguages: (info) =>
+          /^(js|javascript)$/i.test(info) ? javascriptLanguage : null,
         extensions: [TaskList, Table, Strikethrough, highlight],
         addKeymap: false,
       }),

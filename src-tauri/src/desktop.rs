@@ -317,6 +317,20 @@ async fn trash_note(state: State<'_, Shared>, path: PathBuf, base: String) -> Re
     trash::delete(p).map_err(|e| e.to_string())
 }
 #[tauri::command]
+async fn open_web_link(url: String) -> Result<()> {
+    let url = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+    if !matches!(url.scheme(), "http" | "https" | "mailto") {
+        return Err("Unsupported link type.".into());
+    }
+    Command::new("/usr/bin/open")
+        .arg(url.as_str())
+        .status()
+        .map_err(|e| e.to_string())?
+        .success()
+        .then_some(())
+        .ok_or_else(|| "macOS could not open the link.".into())
+}
+#[tauri::command]
 async fn show_file(state: State<'_, Shared>, path: PathBuf, external: bool) -> Result<()> {
     let p = lock(&state)?.permitted(&path)?;
     let status = Command::new("/usr/bin/open")
@@ -441,6 +455,7 @@ pub fn run() {
             read_version,
             rename_note,
             trash_note,
+            open_web_link,
             show_file,
             take_opened
         ])

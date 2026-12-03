@@ -27,6 +27,7 @@ export const disk = {
     invoke<string>("rename_note", { path, name, base }),
   trash: (path: string, base: string) =>
     invoke<void>("trash_note", { path, base }),
+  openUrl: (url: string) => invoke<void>("open_web_link", { url }),
   show: (path: string, external: boolean) =>
     invoke<void>("show_file", { path, external }),
   opened: () => invoke<string[]>("take_opened"),

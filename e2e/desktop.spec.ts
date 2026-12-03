@@ -7,7 +7,7 @@ const mod = process.platform === "darwin" ? "Meta" : "Control";
 const documentEnd =
   process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
-async function desktop(page: Page, root: string) {
+async function desktop(page: Page, root: string, openedUrls: string[] = []) {
   await page.exposeFunction(
     "native",
     async (cmd: string, args: Record<string, string>) => {
@@ -34,6 +34,9 @@ async function desktop(page: Page, root: string) {
           await writeFile(path, args.raw);
           return { kind: "saved", revision: digest(args.raw) };
         }
+        case "open_web_link":
+          openedUrls.push(args.url);
+          return;
         case "take_opened":
           return [];
         default:
@@ -482,6 +485,69 @@ test("formatting sample renders on open and survives a Raw round trip", async ({
     await page.getByRole("button", { name: "Rich", exact: true }).click();
     await expect(highlight).toBeVisible();
     await expect(table).toBeVisible();
+    expect(await readFile(file, "utf8")).toBe(source);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("portable notebook links open notes, web links use macOS and remote images load on request", async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "mdquiet-portable-"));
+  const source = [
+    "# Notebook",
+    "",
+    "[First target](Field%20notes.md#bench-results)",
+    "[Second target](<Field notes.md>)",
+    "[Web reference][ref]",
+    "",
+    "[ref]: https://example.org/report",
+    "",
+    "![Plot](https://example.org/plot.png)",
+    "",
+    "| File |",
+    "| --- |",
+    "| [From table](<Field notes.md>) |",
+  ].join("\n");
+  const urls: string[] = [];
+  const bytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ZkAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const events: string[] = [];
+  try {
+    const file = join(root, "spec.md");
+    await writeFile(file, source);
+    await writeFile(
+      join(root, "Field notes.md"),
+      "# Measurements\n\n## Bench results\n\nProbe calibrated.",
+    );
+    await page.route("https://example.org/plot.png", (route) => {
+      events.push(route.request().url());
+      return route.fulfill({ contentType: "image/png", body: bytes });
+    });
+    await desktop(page, root, urls);
+    await page.getByRole("button", { name: "spec.md", exact: true }).click();
+    const editor = page.getByLabel("Markdown document");
+    expect(events).toEqual([]);
+    await editor.getByRole("button", { name: "Load image: Plot" }).click();
+    await expect(editor.getByRole("img", { name: "Plot" })).toBeVisible();
+    expect(events).toHaveLength(1);
+    await editor.getByRole("link", { name: "Web reference" }).press("Enter");
+    await expect.poll(() => urls).toEqual(["https://example.org/report"]);
+    for (const name of ["First target", "Second target", "From table"]) {
+      await editor.getByRole("link", { name, exact: true }).click();
+      await expect(editor).toContainText("Probe calibrated.");
+      if (name === "First target")
+        await expect(editor.locator(".cm-activeLine")).toContainText(
+          "Bench results",
+        );
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(
+        editor.getByRole("link", { name, exact: true }),
+      ).toBeAttached();
+    }
     expect(await readFile(file, "utf8")).toBe(source);
   } finally {
     await rm(root, { recursive: true, force: true });

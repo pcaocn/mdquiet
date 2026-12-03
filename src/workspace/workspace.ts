@@ -5,6 +5,7 @@ import {
   assists,
   defaults,
   documentState,
+  headings,
   mode,
   presentation,
   writing,
@@ -97,7 +98,15 @@ export class Workspace {
         else this.active.state = view.state;
       },
     });
-    return () => this.view?.destroy();
+    const follow = (e: Event) => {
+      const href = (e as CustomEvent<string>).detail;
+      void this.run(() => this.followLink(href));
+    };
+    parent.addEventListener("mdquiet-follow-link", follow);
+    return () => {
+      parent.removeEventListener("mdquiet-follow-link", follow);
+      this.view?.destroy();
+    };
   }
   setMode(rich: boolean) {
     this.rich = rich;
@@ -180,6 +189,44 @@ export class Workspace {
         : s.state.doc.line(Math.min(line, s.state.doc.lines)).from,
     );
     await this.check(s);
+  }
+  private async followLink(href: string) {
+    if (/^(https?:|mailto:)/i.test(href)) return disk.openUrl(href);
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href))
+      throw Error("Unsupported link type.");
+    const current = this.active.path;
+    const base = new URL("file:///");
+    base.pathname = (current ?? "/")
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/");
+    const target = new URL(href, base);
+    const path = decodeURIComponent(target.pathname);
+    if (href && !href.startsWith("#")) {
+      const root = this.notebook.root;
+      if (!root || !current || !path.startsWith(root.replace(/\/$/, "") + "/"))
+        throw Error("Open the linked file’s notebook first.");
+      if (!/\.(?:md|markdown)$/i.test(path))
+        throw Error("This link points to a non-Markdown file.");
+      if (path !== current) {
+        await this.open(path);
+        if (this.active.path !== path) return;
+      }
+    }
+    if (target.hash) {
+      const fragment = decodeURIComponent(target.hash.slice(1)).toLowerCase();
+      const slug = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}_ -]/gu, "")
+          .trim()
+          .replace(/ +/g, "-");
+      const heading = headings(this.active.state).find(
+        (h) => h.title.toLowerCase() === fragment || slug(h.title) === fragment,
+      );
+      if (!heading) throw Error("Heading not found in this note.");
+      this.jump(heading.at);
+    }
   }
   async refresh() {
     const token = ++this.refreshToken;

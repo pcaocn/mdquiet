@@ -6,14 +6,27 @@ import type { Tree } from "@lezer/common";
 import { EditorView, WidgetType } from "@codemirror/view";
 import { disk } from "../workspace/ipc";
 
-// Use one inline renderer in prose and table cells. Raw HTML stays text.
-const md = new MarkdownIt({ html: false }).use(mark);
+// Interpret only the two inline HTML forms supported by the editor.
+const md = new MarkdownIt({ html: true }).use(mark);
 const escape = md.utils.escapeHtml;
+export const htmlBreak = /^<br\s*\/?\s*>$/i;
+md.renderer.rules.html_inline = (tokens, i) => {
+  const html = tokens[i].content;
+  if (htmlBreak.test(html)) return "<br>";
+  if (html.startsWith("<!--") && html.endsWith("-->")) return "";
+  return escape(html);
+};
 md.renderer.rules.link_open = (tokens, i) => {
   const href = String(tokens[i].attrGet("href") ?? "");
-  return '<span class="md-link" title="' + escape(href) + '">';
+  return (
+    '<a class="md-link" href="' +
+    escape(href) +
+    '" title="' +
+    escape(href) +
+    '">'
+  );
 };
-md.renderer.rules.link_close = () => "</span>";
+md.renderer.rules.link_close = () => "</a>";
 md.renderer.rules.image = (tokens, i, options, env, renderer) => {
   const token = tokens[i];
   const alt = renderer.renderInlineAsText(token.children ?? [], options, env);
@@ -69,21 +82,53 @@ export function inlineHTML(source: string, state: EditorState) {
   return md.renderInline(source, references(state).env);
 }
 
-export function loadImages(parent: HTMLElement, view: EditorView) {
+export function wireInline(parent: HTMLElement, view: EditorView) {
+  for (const link of parent.querySelectorAll<HTMLAnchorElement>("a.md-link")) {
+    link.onmousedown = (e) => e.stopPropagation();
+    link.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      link.dispatchEvent(
+        new CustomEvent("mdquiet-follow-link", {
+          bubbles: true,
+          detail: link.getAttribute("href"),
+        }),
+      );
+    };
+    link.onauxclick = (e) => e.preventDefault();
+  }
   const note = view.state.facet(imageNote);
   for (const holder of parent.querySelectorAll<HTMLElement>(".md-image")) {
     const src = holder.dataset.source!;
-    const show = (url: string) => {
+    const alt = holder.textContent ?? "";
+    const show = (url: string, failed?: () => void) => {
       const img = document.createElement("img");
-      img.alt = holder.textContent ?? "";
+      img.alt = alt;
+      img.referrerPolicy = "no-referrer";
       img.onload = () => {
         holder.replaceChildren(img);
         view.requestMeasure();
       };
+      if (failed) img.onerror = failed;
       img.src = url;
     };
     if (/^data:image\/(?:png|gif|jpeg|webp);base64,/i.test(src)) show(src);
-    else if (note && src && !/^(?:[a-z][a-z0-9+.-]*:|[/#?])/i.test(src)) {
+    else if (/^https?:\/\//i.test(src)) {
+      const load = document.createElement("button");
+      load.type = "button";
+      load.textContent = "Load image";
+      load.setAttribute("aria-label", "Load image: " + alt);
+      load.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        load.disabled = true;
+        show(src, () => {
+          load.disabled = false;
+          load.textContent = "Retry image";
+        });
+      };
+      holder.append(" ", load);
+    } else if (note && src && !/^(?:[a-z][a-z0-9+.-]*:|[/#?])/i.test(src)) {
       try {
         const relative = decodeURIComponent(src.split(/[?#]/)[0]);
         void disk
@@ -122,10 +167,13 @@ export class InlineWidget extends WidgetType {
   toDOM(view: EditorView) {
     const span = document.createElement("span");
     span.innerHTML = this.html;
-    loadImages(span, view);
+    wireInline(span, view);
     return span;
   }
-  ignoreEvent() {
-    return false;
+  ignoreEvent(event: Event) {
+    return (
+      event.target instanceof Element &&
+      !!event.target.closest("a.md-link, .md-image button")
+    );
   }
 }

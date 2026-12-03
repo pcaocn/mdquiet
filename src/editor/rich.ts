@@ -6,7 +6,7 @@ import {
   ViewPlugin,
   WidgetType,
 } from "@codemirror/view";
-import { imageNote, InlineWidget, inlineHTML } from "./inline";
+import { htmlBreak, imageNote, InlineWidget, inlineHTML } from "./inline";
 
 class TaskBox extends WidgetType {
   constructor(readonly checked: boolean) {
@@ -93,6 +93,37 @@ function decorations(view: EditorView) {
           name === "Strikethrough"
         ) {
           mark(from, to, "md-" + name);
+        }
+        if (
+          (name === "Comment" || name === "CommentBlock") &&
+          !active(from, to)
+        ) {
+          // A block node includes text after its closing marker on the same line.
+          const closingLine = state.doc.lineAt(to);
+          const marker = closingLine.text.indexOf(
+            "-->",
+            Math.max(0, from + 4 - closingLine.from),
+          );
+          const end =
+            marker < 0 ? to : Math.min(to, closingLine.from + marker + 3);
+          const first = state.doc.lineAt(Math.max(from, visible.from)).number;
+          const last = state.doc.lineAt(Math.min(end, visible.to)).number;
+          for (let i = first; i <= last; i++) {
+            const row = state.doc.line(i);
+            if (from <= row.from && row.to <= end)
+              lineStyle(row.from, "md-compact-line");
+            hide(Math.max(row.from, from), Math.min(row.to, end));
+          }
+          return false;
+        }
+        if (
+          name === "HTMLTag" &&
+          to <= line.to &&
+          !active(from, to) &&
+          htmlBreak.test(state.doc.sliceString(from, to))
+        ) {
+          hide(from, to, new InlineWidget("<br>", null));
+          return false;
         }
         if (name === "HeaderMark" && !active(from, to)) {
           if (n.node.parent?.name.startsWith("Setext")) {
