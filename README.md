@@ -31,6 +31,8 @@ Use the sun or moon button beside **Rich / Raw** to switch appearance. Your choi
 
 In **Rich**, Markdown pipe tables display as rows and columns. Click a cell to edit its Markdown, then press **Esc** to see the formatted table again. Use `==text==` to highlight a passage and `~~text~~` for strikethrough. **Raw** shows the entire file as Markdown. Open the [formatting sample](tests/fixtures/formatting-sample.md) in mdquiet to try these features. The [syntax checklist](docs/portable-syntax.md) links each topic to its tests. The [rendering review](docs/rendering.md) shows the editor in use.
 
+Choose **Document actions → CommonMark preview** to read the current note using strict CommonMark 0.31.2. Expand **Generated HTML** to inspect its exact output. The read-only preview displays image descriptions and link text. Rich supports following links, loading images, editing tables and checking tasks.
+
 | Shortcut | Action |
 | --- | --- |
 | Cmd+O / Cmd+Shift+O | Open a file / notebook |
@@ -58,6 +60,8 @@ To run the browser integration tests, install Chromium through Playwright.
 npx playwright install chromium
 npm run test:e2e
 ```
+
+The test suite verifies the [full CommonMark specification and official examples](tests/fixtures/commonmark/README.md). Each example must produce the exact official HTML and retain its Markdown through a Rich-to-Raw switch. The browser tests open every example as a note and check the preview through the document menu.
 
 The macOS workflow also builds the app and tests opening documents through Finder.
 

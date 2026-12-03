@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useReducer, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -29,8 +29,11 @@ import {
   type FinderMode,
 } from "./Navigation";
 
+const CommonMarkPreview = lazy(() => import("./CommonMarkPreview"));
+
 type Panel =
   | FinderMode
+  | "commonmark"
   | "files"
   | "notebooks"
   | "conflict"
@@ -325,6 +328,7 @@ export function App() {
         </section>
       </div>
       <dialog
+        className={panel === "commonmark" ? "commonmark-dialog" : undefined}
         ref={dialog}
         onCancel={(e) => {
           e.preventDefault();
@@ -358,6 +362,11 @@ export function App() {
               </div>
             </>
           )}
+          {panel === "commonmark" && (
+            <Suspense fallback={<p>Opening preview…</p>}>
+              <CommonMarkPreview source={s.state.doc.toString()} />
+            </Suspense>
+          )}
           {panel === "files" && (
             <>
               <h2>{p ? basename(p) : "Untitled"}</h2>
@@ -367,6 +376,9 @@ export function App() {
                   Open notebook…
                 </button>
                 <button onClick={() => act(() => w.save())}>Save</button>
+                <button onClick={() => setPanel("commonmark")}>
+                  CommonMark preview
+                </button>
                 <button onClick={() => setPanel("heading")}>
                   Go to Heading
                 </button>

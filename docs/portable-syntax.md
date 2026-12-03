@@ -20,3 +20,5 @@ The audit follows the topics in Obsidian’s [basic syntax](https://obsidian.md/
 **Outside this pass.** Footnotes (named, numbered, multiline and inline), Mermaid and math belong to extensions beyond CommonMark. A Mermaid fence still behaves as an ordinary code block. Obsidian wikilinks, embeds, vault URIs, image-size suffixes, color-emoji highlights, callouts, custom task states, diagram-to-note links and percent-sign comments have no special behavior. Obsidian menus, sorting controls, keyboard bindings and Reading view preferences are app features.
 
 [Editor assertions](../tests/portable-syntax.test.ts) check the rendered document and Raw round trips. [Browser tests](../e2e/desktop.spec.ts) exercise the application with temporary notebook files.
+
+For conformance testing, open **Document actions → CommonMark preview**. The [full specification and example corpus](../tests/fixtures/commonmark/README.md) cover all 652 official examples across 26 sections. The editable Rich view uses CodeMirror decorations and also supports tables, tasks, strikethrough and highlights.

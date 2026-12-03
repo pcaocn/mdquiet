@@ -532,3 +532,31 @@ h3 {
 
 .cm-content .md-code-keyword { color: var(--keyword); }
 .cm-content .md-code-value { color: var(--accent); }
+
+.commonmark-dialog {
+  width: min(90vw, 84ch);
+}
+.commonmark-page {
+  font-size: var(--font-size);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.commonmark-page :is(h1, h2, h3, h4, h5, h6) {
+  color: inherit;
+  margin: 1em 0 0.4em;
+  line-height: 1.25;
+}
+.commonmark-page h2 { font-size: 1.5em; }
+.commonmark-page h3 { font-size: 1.17em; }
+.commonmark-page a { color: var(--accent); text-decoration: underline; }
+.commonmark-page blockquote {
+  margin-inline: 0;
+  border-inline-start: 3px solid var(--edge);
+  padding-inline-start: 1em;
+}
+.commonmark-page pre, .commonmark-html {
+  background: var(--code);
+  padding: 0.75em;
+  overflow: auto;
+}
+.commonmark-dialog summary { cursor: pointer; color: var(--soft); }
