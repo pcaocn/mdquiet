@@ -18,7 +18,8 @@ import { linter, lintKeymap, type Diagnostic } from "@codemirror/lint";
 import { tags } from "@lezer/highlight";
 import { imageContext, imageNote } from "./inline";
 import { rich } from "./rich";
-import { richTables } from "./tables";
+import { highlight } from "./highlight";
+import { richTables, tableHeaderHints } from "./tables";
 import { decode } from "./format";
 
 const markdownColors = HighlightStyle.define([
@@ -100,7 +101,7 @@ export function writing(
               strings: { note: doc.toString() },
               config: { default: false, MD018: true, ...config },
             }).note;
-            const result: Diagnostic[] = [];
+            const result: Diagnostic[] = tableHeaderHints(view.state);
             for (const issue of findings) {
               const line = doc.line(issue.lineNumber),
                 fix = issue.fixInfo;
@@ -166,7 +167,7 @@ export function documentState(
       history(),
       markdown({
         base: commonmarkLanguage,
-        extensions: [TaskList, Table, Strikethrough],
+        extensions: [TaskList, Table, Strikethrough, highlight],
         addKeymap: false,
       }),
       imageContext.of(imageNote.of(path)),

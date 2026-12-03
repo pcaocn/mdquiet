@@ -1,4 +1,5 @@
 import MarkdownIt from "markdown-it";
+import mark from "markdown-it-mark";
 import { Compartment, Facet, type EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import type { Tree } from "@lezer/common";
@@ -6,7 +7,7 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { disk } from "../workspace/ipc";
 
 // Use one inline renderer in prose and table cells. Raw HTML stays text.
-const md = new MarkdownIt({ html: false });
+const md = new MarkdownIt({ html: false }).use(mark);
 const escape = md.utils.escapeHtml;
 md.renderer.rules.link_open = (tokens, i) => {
   const href = String(tokens[i].attrGet("href") ?? "");

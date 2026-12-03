@@ -188,3 +188,39 @@ export const richTables = [
     },
   ]),
 ];
+
+// A mismatched header is parsed as a paragraph. Inspect that case, leaving
+// valid tables, fenced examples and escaped pipes to the Markdown parser.
+export function tableHeaderHints(state: EditorState) {
+  const hints: import("@codemirror/lint").Diagnostic[] = [];
+  syntaxTree(state).iterate({
+    enter(node) {
+      if (node.name !== "Paragraph")
+        return node.name === "Document" || node.type.is("Block");
+      const header = state.doc.lineAt(node.from);
+      if (header.to >= node.to || !header.text.includes("|")) return false;
+      const divider = state.doc.line(header.number + 1);
+      if (!divider.text.includes("|")) return false;
+      const cells = (text: string) =>
+        text
+          .trim()
+          .replace(/^\||\|$/g, "")
+          .split("|");
+      const rules = cells(divider.text);
+      if (!rules.every((s) => /^\s*:?-+:?\s*$/.test(s))) return false;
+      const unescaped = header.text.replace(/\\./g, "x");
+      if (!unescaped.includes("|")) return false;
+      const columns = cells(unescaped).length;
+      if (columns !== rules.length) {
+        hints.push({
+          from: header.from,
+          to: header.to,
+          severity: "info",
+          message: `Table header has ${columns} columns and the separator has ${rules.length}. Give both rows the same number of columns.`,
+        });
+      }
+      return false;
+    },
+  });
+  return hints;
+}

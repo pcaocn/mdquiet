@@ -29,7 +29,7 @@ Choose **Open notebook** in the sidebar or **Open file** in the document menu. *
 
 Use the sun or moon button beside **Rich / Raw** to switch appearance. Your choice is remembered. To follow macOS again, choose **Document actions → Settings → Appearance → system**.
 
-In **Rich**, Markdown pipe tables display as rows and columns. Click a cell to edit its Markdown, then press **Esc** to see the formatted table again. **Raw** shows the entire file as Markdown. The [rendering review](docs/rendering.md) covers other Markdown elements, previews, and editing behavior.
+In **Rich**, Markdown pipe tables display as rows and columns. Click a cell to edit its Markdown, then press **Esc** to see the formatted table again. Use `==text==` to highlight a passage and `~~text~~` for strikethrough. **Raw** shows the entire file as Markdown. Open the [formatting sample](tests/fixtures/formatting-sample.md) in mdquiet to try these features. The [rendering review](docs/rendering.md) covers other Markdown elements, previews, and editing behavior.
 
 | Shortcut | Action |
 | --- | --- |

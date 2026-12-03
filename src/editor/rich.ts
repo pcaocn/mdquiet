@@ -82,6 +82,8 @@ function decorations(view: EditorView) {
           blockLines("md-code-line");
         } else if (name === "Blockquote") {
           blockLines("md-quote-line");
+        } else if (name === "Highlight") {
+          ranges.push(Decoration.mark({ tagName: "mark" }).range(from, to));
         } else if (name === "LinkReference") {
           blockLines("md-definition");
           return false;
@@ -184,7 +186,9 @@ function decorations(view: EditorView) {
             ),
           );
         } else if (
-          ["EmphasisMark", "StrikethroughMark"].includes(name) &&
+          ["EmphasisMark", "StrikethroughMark", "HighlightMark"].includes(
+            name,
+          ) &&
           !active(from, to)
         ) {
           hide(from, to);

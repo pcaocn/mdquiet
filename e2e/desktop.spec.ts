@@ -381,7 +381,9 @@ for (const theme of ["light", "dark"] as const) {
         const trace = editor.getByRole("img", { name: "Scope trace" });
         await trace.evaluate((el) => el.scrollIntoView({ block: "center" }));
         await expect(trace).toBeInViewport();
-        const missing = editor.locator(".md-image").filter({ hasText: "Unavailable plot" });
+        const missing = editor
+          .locator(".md-image")
+          .filter({ hasText: "Unavailable plot" });
         await missing.scrollIntoViewIfNeeded();
         await expect(missing).toBeInViewport();
         await testInfo.attach(theme + "-rendering", {
@@ -406,3 +408,82 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("formatting sample renders on open and survives a Raw round trip", async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "mdquiet-sample-"));
+  const file = join(root, "spec.md");
+  const source = await readFile("tests/fixtures/formatting-sample.md", "utf8");
+  try {
+    await writeFile(file, source);
+    await desktop(page, root);
+    await page.getByRole("button", { name: "spec.md", exact: true }).click();
+    const editor = page.getByLabel("Markdown document");
+    await expect(editor.locator(".heading-1")).toContainText(
+      "This is a heading 1",
+    );
+    await expect(editor.locator(".heading-2")).toHaveText(
+      "This is a heading 2",
+    );
+    await expect(editor.locator(".md-StrongEmphasis").first()).toHaveText(
+      "Bold text",
+    );
+    await expect(editor.locator(".md-Emphasis").first()).toHaveText(
+      "Italic text",
+    );
+    const combined = editor
+      .getByText("Bold and italic text", { exact: true })
+      .last();
+    await expect(combined).toHaveCSS("font-style", "italic");
+    await expect(combined).toHaveCSS("font-weight", "700");
+    await expect(
+      editor.getByText("Striked out text", { exact: true }),
+    ).toHaveCSS("text-decoration-line", "line-through");
+    await expect(editor.getByRole("checkbox", { checked: true })).toHaveCount(
+      1,
+    );
+    await editor.getByRole("checkbox", { checked: false }).click();
+    await page.keyboard.press(mod + "+s");
+    await expect
+      .poll(() => readFile(file, "utf8"))
+      .toBe(source.replace("[ ]", "[x]"));
+    await page.keyboard.press(mod + "+z");
+    await page.keyboard.press(mod + "+s");
+    await expect.poll(() => readFile(file, "utf8")).toBe(source);
+    await expect(
+      editor.locator(".md-code-line").filter({ hasText: "$.facebox" }),
+    ).toHaveText("    $.facebox({div:'#foo'})");
+    const table = editor.getByRole("table");
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "First name",
+      "Last name",
+    ]);
+    await expect(table.getByRole("cell")).toHaveText([
+      "Max",
+      "Planck",
+      "Marie",
+      "Curie",
+    ]);
+    const highlight = editor
+      .locator("mark")
+      .filter({ hasText: "Highlighted text" });
+    await expect(highlight).toHaveText("Highlighted text");
+    const lightColor = await highlight.evaluate(
+      (el) => getComputedStyle(el).backgroundColor,
+    );
+    expect(lightColor).not.toBe("rgba(0, 0, 0, 0)");
+    await page.getByRole("button", { name: "Dark mode" }).click();
+    expect(
+      await highlight.evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).not.toBe(lightColor);
+    await page.getByRole("button", { name: "Raw", exact: true }).click();
+    await expect(editor.locator(".cm-line")).toHaveText(source.split("\n"));
+    await page.getByRole("button", { name: "Rich", exact: true }).click();
+    await expect(highlight).toBeVisible();
+    await expect(table).toBeVisible();
+    expect(await readFile(file, "utf8")).toBe(source);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

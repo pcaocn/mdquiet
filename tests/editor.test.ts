@@ -10,6 +10,7 @@ import {
   headings,
   currentSection,
 } from "../src/editor/markdown";
+import { tableHeaderHints } from "../src/editor/tables";
 import { encode } from "../src/editor/format";
 import { Session, type Backup, type Outcome } from "../src/workspace/session";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -268,4 +269,68 @@ test("reference edits refresh table and prose together; ordered lists use their 
   } finally {
     view.destroy();
   }
+});
+
+test("highlights work inside emphasis, links and cells while code and escapes stay literal", () => {
+  const source = [
+    "",
+    "**==bold==** and [==label==](https://example.org)",
+    "",
+    "| Header |",
+    "| --- |",
+    "| ==cell== |",
+    "",
+    "`==code==` and \\==escaped==",
+    "",
+    "~~~~",
+    "==literal==",
+    "~~~~",
+    "",
+    "Setext",
+    "======",
+    "",
+    "== unfinished",
+    "",
+  ].join("\n");
+  const view = new EditorView({ state: documentState(source, true) });
+  try {
+    expect(
+      [...view.dom.querySelectorAll("mark")].map((el) => el.textContent),
+    ).toEqual(["bold", "label", "cell"]);
+    const pos = source.indexOf("bold");
+    view.dispatch({ selection: { anchor: pos } });
+    expect(view.dom.querySelector(".md-StrongEmphasis")?.textContent).toContain(
+      "==bold==",
+    );
+    expect(view.state.doc.toString()).toBe(source);
+  } finally {
+    view.destroy();
+  }
+});
+
+test("table hints explain an annotated header and ignore fenced and escaped pipes", () => {
+  const header = "| First name | Last name | (not working for table)";
+  const divider = "| ---------- | --------- |";
+  const source = [
+    header,
+    divider,
+    "| Marie | Curie |",
+    "",
+    "`````js",
+    header,
+    divider,
+    "`````",
+    "",
+    "| First\\|name | Last |",
+    divider,
+  ].join("\n");
+  expect(tableHeaderHints(documentState(source, true))).toEqual([
+    {
+      from: 0,
+      to: header.length,
+      severity: "info",
+      message:
+        "Table header has 3 columns and the separator has 2. Give both rows the same number of columns.",
+    },
+  ]);
 });
