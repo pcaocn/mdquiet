@@ -193,6 +193,24 @@ async fn read_note(state: State<'_, Shared>, path: PathBuf) -> Result<Option<Not
     Ok(Some(note))
 }
 #[tauri::command]
+async fn read_note_image(
+    state: State<'_, Shared>,
+    note: PathBuf,
+    relative: PathBuf,
+) -> Result<tauri::ipc::Response> {
+    let (root, note) = {
+        let w = lock(&state)?;
+        (
+            w.grants
+                .root
+                .clone()
+                .ok_or("Open the image’s notebook first.")?,
+            w.permitted(&note)?,
+        )
+    };
+    files::read_image(&root, &note, &relative).map(tauri::ipc::Response::new)
+}
+#[tauri::command]
 async fn save_note(
     state: State<'_, Shared>,
     path: PathBuf,
@@ -297,6 +315,20 @@ async fn trash_note(state: State<'_, Shared>, path: PathBuf, base: String) -> Re
         return Err("File changed on disk. Review it first.".into());
     }
     trash::delete(p).map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn open_web_link(url: String) -> Result<()> {
+    let url = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+    if !matches!(url.scheme(), "http" | "https" | "mailto") {
+        return Err("Unsupported link type.".into());
+    }
+    Command::new("/usr/bin/open")
+        .arg(url.as_str())
+        .status()
+        .map_err(|e| e.to_string())?
+        .success()
+        .then_some(())
+        .ok_or_else(|| "macOS could not open the link.".into())
 }
 #[tauri::command]
 async fn show_file(state: State<'_, Shared>, path: PathBuf, external: bool) -> Result<()> {
@@ -416,12 +448,14 @@ pub fn run() {
             choose_folder,
             choose_file,
             read_note,
+            read_note_image,
             save_note,
             search_notes,
             versions,
             read_version,
             rename_note,
             trash_note,
+            open_web_link,
             show_file,
             take_opened
         ])

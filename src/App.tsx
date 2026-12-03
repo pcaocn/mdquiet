@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useReducer, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -11,6 +11,8 @@ import {
   ChevronDown,
   Folder,
   MoreHorizontal,
+  Moon,
+  Sun,
   PanelLeft,
   Plus,
   Search,
@@ -27,8 +29,11 @@ import {
   type FinderMode,
 } from "./Navigation";
 
+const CommonMarkPreview = lazy(() => import("./CommonMarkPreview"));
+
 type Panel =
   | FinderMode
+  | "commonmark"
   | "files"
   | "notebooks"
   | "conflict"
@@ -50,6 +55,21 @@ export function App() {
     [preview, setPreview] = useState("");
   const [revision, setRevision] = useState(""),
     [theme, setTheme] = useState(() => setting("theme", "system"));
+  const [systemTheme] = useState(() =>
+    matchMedia("(prefers-color-scheme: dark)"),
+  );
+  const [systemDark, setSystemDark] = useState(systemTheme.matches);
+  useEffect(() => {
+    const sync = () => setSystemDark(systemTheme.matches);
+    systemTheme.addEventListener("change", sync);
+    sync();
+    return () => systemTheme.removeEventListener("change", sync);
+  }, [systemTheme]);
+  const dark = theme === "dark" || (theme === "system" && systemDark);
+  function chooseTheme(value: string) {
+    setTheme(value);
+    remember("theme", value);
+  }
   const [font, setFont] = useState(() => setting("font", 16)),
     [width, setWidth] = useState(() => setting("width", 78));
   const s = w.active,
@@ -82,6 +102,7 @@ export function App() {
     setPanel("history");
   }
   useEffect(() => w.mount(parent.current!), [w]);
+  useEffect(() => w.setDark(dark), [w, dark]);
   useEffect(() => {
     const cleanups: Promise<() => void>[] = [];
     if (!isTauri()) return;
@@ -180,7 +201,7 @@ export function App() {
   ];
   return (
     <main
-      data-theme={theme}
+      data-theme={dark ? "dark" : "light"}
       style={
         {
           "--font-size": font + "px",
@@ -231,6 +252,14 @@ export function App() {
             </button>
           ))}
         </div>
+        <button
+          aria-label="Dark mode"
+          aria-pressed={dark}
+          title={dark ? "Switch to light mode" : "Switch to dark mode"}
+          onClick={() => chooseTheme(dark ? "light" : "dark")}
+        >
+          {dark ? <Sun /> : <Moon />}
+        </button>
         <button aria-label="Document actions" onClick={() => setPanel("files")}>
           <MoreHorizontal />
         </button>
@@ -300,6 +329,7 @@ export function App() {
         </section>
       </div>
       <dialog
+        className={panel === "commonmark" ? "commonmark-dialog" : undefined}
         ref={dialog}
         onCancel={(e) => {
           e.preventDefault();
@@ -333,6 +363,11 @@ export function App() {
               </div>
             </>
           )}
+          {panel === "commonmark" && (
+            <Suspense fallback={<p>Opening preview…</p>}>
+              <CommonMarkPreview source={s.state.doc.toString()} />
+            </Suspense>
+          )}
           {panel === "files" && (
             <>
               <h2>{p ? basename(p) : "Untitled"}</h2>
@@ -342,6 +377,9 @@ export function App() {
                   Open notebook…
                 </button>
                 <button onClick={() => act(() => w.save())}>Save</button>
+                <button onClick={() => setPanel("commonmark")}>
+                  CommonMark preview
+                </button>
                 <button onClick={() => setPanel("heading")}>
                   Go to Heading
                 </button>
@@ -410,10 +448,7 @@ export function App() {
                   Appearance
                   <select
                     value={theme}
-                    onChange={(e) => {
-                      setTheme(e.target.value);
-                      remember("theme", e.target.value);
-                    }}
+                    onChange={(e) => chooseTheme(e.target.value)}
                   >
                     {["system", "light", "dark"].map((t) => (
                       <option key={t}>{t}</option>

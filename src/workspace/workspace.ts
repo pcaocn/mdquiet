@@ -1,9 +1,12 @@
+import { imageContext, imageNote } from "../editor/inline";
 import { EditorView } from "@codemirror/view";
 
 import {
+  appearance,
   assists,
   defaults,
   documentState,
+  headings,
   mode,
   presentation,
   writing,
@@ -42,6 +45,7 @@ export class Workspace {
   message = "";
   back: Location[] = [];
   forward: Location[] = [];
+  private dark = false;
   private sequence = 0;
   private refreshToken = 0;
   constructor(readonly notify: () => void) {
@@ -54,6 +58,12 @@ export class Workspace {
     }
     this.active = this.sessions.values().next().value ?? this.make("");
   }
+  private imageSource(path: string | null) {
+    const root = this.notebook.root;
+    return path && root && path.startsWith(root.replace(/\/$/, "") + "/")
+      ? path
+      : null;
+  }
   make(
     raw: string,
     path: string | null = null,
@@ -64,7 +74,13 @@ export class Workspace {
       id,
       path,
       base,
-      documentState(raw, this.rich, this.options, this.notebook.config),
+      documentState(
+        raw,
+        this.rich,
+        this.options,
+        this.notebook.config,
+        this.imageSource(path),
+      ),
       raw.startsWith("\uFEFF"),
       disk.write,
       backup,
@@ -84,7 +100,21 @@ export class Workspace {
         else this.active.state = view.state;
       },
     });
-    return () => this.view?.destroy();
+    const follow = (e: Event) => {
+      const href = (e as CustomEvent<string>).detail;
+      void this.run(() => this.followLink(href));
+    };
+    parent.addEventListener("mdquiet-follow-link", follow);
+    return () => {
+      parent.removeEventListener("mdquiet-follow-link", follow);
+      this.view?.destroy();
+    };
+  }
+  setDark(dark: boolean) {
+    this.dark = dark;
+    this.view?.dispatch({
+      effects: appearance.reconfigure(EditorView.darkTheme.of(dark)),
+    });
   }
   setMode(rich: boolean) {
     this.rich = rich;
@@ -97,7 +127,11 @@ export class Workspace {
     if (this.view)
       this.view.dispatch({
         effects: [
+          appearance.reconfigure(EditorView.darkTheme.of(this.dark)),
           mode.reconfigure(presentation(this.rich)),
+          imageContext.reconfigure(
+            imageNote.of(this.imageSource(this.active.path)),
+          ),
           assists.reconfigure(writing(this.options, this.notebook.config)),
         ],
       });
@@ -165,6 +199,44 @@ export class Workspace {
     );
     await this.check(s);
   }
+  private async followLink(href: string) {
+    if (/^(https?:|mailto:)/i.test(href)) return disk.openUrl(href);
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href))
+      throw Error("Unsupported link type.");
+    const current = this.active.path;
+    const base = new URL("file:///");
+    base.pathname = (current ?? "/")
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/");
+    const target = new URL(href, base);
+    const path = decodeURIComponent(target.pathname);
+    if (href && !href.startsWith("#")) {
+      const root = this.notebook.root;
+      if (!root || !current || !path.startsWith(root.replace(/\/$/, "") + "/"))
+        throw Error("Open the linked file’s notebook first.");
+      if (!/\.(?:md|markdown)$/i.test(path))
+        throw Error("This link points to a non-Markdown file.");
+      if (path !== current) {
+        await this.open(path);
+        if (this.active.path !== path) return;
+      }
+    }
+    if (target.hash) {
+      const fragment = decodeURIComponent(target.hash.slice(1)).toLowerCase();
+      const slug = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}_ -]/gu, "")
+          .trim()
+          .replace(/ +/g, "-");
+      const heading = headings(this.active.state).find(
+        (h) => h.title.toLowerCase() === fragment || slug(h.title) === fragment,
+      );
+      if (!heading) throw Error("Heading not found in this note.");
+      this.jump(heading.at);
+    }
+  }
   async refresh() {
     const token = ++this.refreshToken;
     const n = await disk.notebook(this.all);
@@ -197,6 +269,7 @@ export class Workspace {
       this.rich,
       this.options,
       this.notebook.config,
+      this.imageSource(note.path),
     );
     s.base = note.revision;
     s.bom = note.raw.startsWith("\uFEFF");

@@ -14,6 +14,8 @@ export const disk = {
   picker: (save = false, name: string | null = null) =>
     invoke<string | null>("choose_file", { save, name }),
   read: (path: string) => invoke<Note | null>("read_note", { path }),
+  image: (note: string, relative: string) =>
+    invoke<ArrayBuffer>("read_note_image", { note, relative }),
   write: (path: string, base: string | null, raw: string) =>
     invoke<Outcome>("save_note", { path, base, raw }),
   search: (query: string, all: boolean) =>
@@ -25,6 +27,7 @@ export const disk = {
     invoke<string>("rename_note", { path, name, base }),
   trash: (path: string, base: string) =>
     invoke<void>("trash_note", { path, base }),
+  openUrl: (url: string) => invoke<void>("open_web_link", { url }),
   show: (path: string, external: boolean) =>
     invoke<void>("show_file", { path, external }),
   opened: () => invoke<string[]>("take_opened"),

@@ -10,6 +10,7 @@ import {
   headings,
   currentSection,
 } from "../src/editor/markdown";
+import { tableHeaderHints } from "../src/editor/tables";
 import { encode } from "../src/editor/format";
 import { Session, type Backup, type Outcome } from "../src/workspace/session";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -202,4 +203,134 @@ test("switching notes while autosave is pending keeps writes attached to each fi
     spy.mockRestore();
     localStorage.clear();
   }
+});
+
+test("pasted tables respect alignment, escaped pipes and missing cells, and fenced examples stay literal", () => {
+  const source = [
+    "Left | Center | Right",
+    ":--- | :---: | ---:",
+    "a\\|b | *middle* | `code`",
+    "last | |",
+    "",
+    "```md",
+    "| example |",
+    "| --- |",
+    "```",
+  ].join("\n");
+  const view = new EditorView({ state: documentState("", true) });
+  try {
+    view.dispatch({
+      changes: { from: 0, insert: source },
+      selection: { anchor: source.length },
+      userEvent: "input.paste",
+    });
+    expect(view.dom.querySelectorAll("table")).toHaveLength(1);
+    const rows = view.dom.querySelectorAll("tr");
+    expect([...rows[0].cells].map((c) => c.style.textAlign)).toEqual([
+      "left",
+      "center",
+      "right",
+    ]);
+    expect([...rows[1].cells].map((c) => c.textContent)).toEqual([
+      "a|b",
+      "middle",
+      "code",
+    ]);
+    expect(rows[1].querySelector("em")?.textContent).toBe("middle");
+    expect(rows[1].querySelector("code")?.textContent).toBe("code");
+    expect([...rows[2].cells].map((c) => c.textContent)).toEqual([
+      "last",
+      "",
+      "",
+    ]);
+  } finally {
+    view.destroy();
+  }
+});
+
+test("reference edits refresh table and prose together; ordered lists use their authored start", () => {
+  const source =
+    "\nSee [spec][doc].\n\n| Link |\n| --- |\n| [spec][doc] |\n\n[doc]: /v1\n\n3. one\n1. two\n\n~~~\n# literal\n";
+  const view = new EditorView({ state: documentState(source, true) });
+  try {
+    const destinations = () =>
+      [...view.dom.querySelectorAll(".md-link")].map((el) =>
+        el.getAttribute("title"),
+      );
+    expect(destinations()).toEqual(["/v1", "/v1"]);
+    const from = source.indexOf("/v1");
+    view.dispatch({ changes: { from, to: from + 3, insert: "/v2" } });
+    expect(destinations()).toEqual(["/v2", "/v2"]);
+    expect(view.dom.textContent).toContain("4. two");
+    expect(
+      view.dom.querySelector(".md-code-line")?.parentElement?.textContent,
+    ).toContain("# literal");
+    expect(view.dom.querySelector(".heading-1")).toBeNull();
+  } finally {
+    view.destroy();
+  }
+});
+
+test("highlights work inside emphasis, links and cells while code and escapes stay literal", () => {
+  const source = [
+    "",
+    "**==bold==** and [==label==](https://example.org)",
+    "",
+    "| Header |",
+    "| --- |",
+    "| ==cell== |",
+    "",
+    "`==code==` and \\==escaped==",
+    "",
+    "~~~~",
+    "==literal==",
+    "~~~~",
+    "",
+    "Setext",
+    "======",
+    "",
+    "== unfinished",
+    "",
+  ].join("\n");
+  const view = new EditorView({ state: documentState(source, true) });
+  try {
+    expect(
+      [...view.dom.querySelectorAll("mark")].map((el) => el.textContent),
+    ).toEqual(["bold", "label", "cell"]);
+    const pos = source.indexOf("bold");
+    view.dispatch({ selection: { anchor: pos } });
+    expect(view.dom.querySelector(".md-StrongEmphasis")?.textContent).toContain(
+      "==bold==",
+    );
+    expect(view.state.doc.toString()).toBe(source);
+  } finally {
+    view.destroy();
+  }
+});
+
+test("table hints explain an annotated header and ignore fenced and escaped pipes", () => {
+  const header = "| First name | Last name | (not working for table)";
+  const divider = "| ---------- | --------- |";
+  const source = [
+    header,
+    divider,
+    "| Marie | Curie |",
+    "",
+    "`````js",
+    header,
+    divider,
+    "`````",
+    "",
+    "| First\\|name | Last |",
+    divider,
+  ].join("\n");
+  expect(tableHeaderHints(documentState(source, true))).toEqual([
+    {
+      from: 0,
+      to: header.length,
+      severity: "info",
+      message:
+        "Table header has 3 columns and the separator has 2. Give both rows the same number of columns.",
+    },
+  ]);
 });
