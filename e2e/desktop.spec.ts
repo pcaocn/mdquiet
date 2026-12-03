@@ -147,6 +147,91 @@ test("toolbar toggles the effective theme and remembers the choice after restart
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
 });
 
+test("dark caret and multiline selection remain visible across editing modes and notes", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  const root = await mkdtemp(join(tmpdir(), "mdquiet-selection-"));
+  const source =
+    "Check the **output**.\nKeep this line selected.\nInclude `inline code` and ==a highlight==.\nLast line.";
+  try {
+    await writeFile(join(root, "spec.md"), source);
+    await writeFile(join(root, "other.md"), "Another note.");
+    await desktop(page, root);
+    await page.getByTitle("spec.md", { exact: true }).click();
+    const editor = page.getByLabel("Markdown document");
+    const toggle = page.getByRole("button", { name: "Dark mode" });
+    const caret = () =>
+      editor.evaluate((el) => getComputedStyle(el).caretColor);
+    for (const mode of ["Rich", "Raw"]) {
+      await page.getByRole("button", { name: mode, exact: true }).click();
+      await expect.poll(caret).toBe("rgb(244, 255, 249)");
+      await editor.press(mod === "Meta" ? "Meta+ArrowUp" : "Control+Home");
+      for (let i = 0; i < 3; i++) await editor.press("Shift+ArrowDown");
+      expect(
+        await editor.evaluate(() => window.getSelection()?.toString()),
+      ).toContain("Keep this line selected.");
+      const selection = await editor
+        .locator(".cm-line")
+        .nth(1)
+        .evaluate((el) => {
+          const style = getComputedStyle(el, "::selection");
+          return [style.color, style.backgroundColor];
+        });
+      expect(selection).toEqual([
+        "rgb(255, 255, 255)",
+        "rgba(57, 113, 159, 0.99)",
+      ]);
+      // WebKit can report the requested CSS color and paint a much darker one.
+      const line = await editor.locator(".cm-line").nth(1).screenshot();
+      const bluePixels = await page.evaluate(async (png) => {
+        const image = new Image();
+        image.src = "data:image/png;base64," + png;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(image, 0, 0);
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (
+            Math.abs(data[i] - 57) < 4 &&
+            Math.abs(data[i + 1] - 113) < 4 &&
+            Math.abs(data[i + 2] - 159) < 4
+          )
+            count++;
+        }
+        return count;
+      }, line.toString("base64"));
+      expect(bluePixels).toBeGreaterThan(100);
+    }
+    await editor.press(mod + "+f");
+    const find = page.locator(".cm-search input[name=search]");
+    await find.fill("");
+    await find.pressSequentially("line");
+    await find.press("Enter");
+    await expect(editor.locator(".cm-searchMatch-selected")).toHaveCSS(
+      "background-color",
+      "rgb(244, 205, 135)",
+    );
+    await expect(
+      editor.locator(".cm-searchMatch:not(.cm-searchMatch-selected)").first(),
+    ).toHaveCSS("outline-color", "rgb(228, 183, 105)");
+    await find.press("Escape");
+    await toggle.click();
+    expect(await caret()).not.toBe("rgb(244, 255, 249)");
+    await page.getByTitle("other.md", { exact: true }).click();
+    await toggle.click();
+    await page.getByTitle("spec.md", { exact: true }).click();
+    await expect.poll(caret).toBe("rgb(244, 255, 249)");
+    expect(await readFile(join(root, "spec.md"), "utf8")).toBe(source);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("Rich renders the comparison table and cell edits preserve the source", async ({
   page,
 }) => {

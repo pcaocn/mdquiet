@@ -2,6 +2,7 @@ import { imageContext, imageNote } from "../editor/inline";
 import { EditorView } from "@codemirror/view";
 
 import {
+  appearance,
   assists,
   defaults,
   documentState,
@@ -44,6 +45,7 @@ export class Workspace {
   message = "";
   back: Location[] = [];
   forward: Location[] = [];
+  private dark = false;
   private sequence = 0;
   private refreshToken = 0;
   constructor(readonly notify: () => void) {
@@ -108,6 +110,12 @@ export class Workspace {
       this.view?.destroy();
     };
   }
+  setDark(dark: boolean) {
+    this.dark = dark;
+    this.view?.dispatch({
+      effects: appearance.reconfigure(EditorView.darkTheme.of(dark)),
+    });
+  }
   setMode(rich: boolean) {
     this.rich = rich;
     remember("rich", rich);
@@ -119,6 +127,7 @@ export class Workspace {
     if (this.view)
       this.view.dispatch({
         effects: [
+          appearance.reconfigure(EditorView.darkTheme.of(this.dark)),
           mode.reconfigure(presentation(this.rich)),
           imageContext.reconfigure(
             imageNote.of(this.imageSource(this.active.path)),

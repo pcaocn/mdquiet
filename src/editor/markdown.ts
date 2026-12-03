@@ -40,6 +40,7 @@ const markdownColors = HighlightStyle.define([
     color: "var(--soft)",
   },
 ]);
+export const appearance = new Compartment();
 export const mode = new Compartment();
 export const assists = new Compartment();
 export type Options = { lists: boolean; fences: boolean; hints: boolean };
@@ -176,6 +177,7 @@ export function documentState(
         addKeymap: false,
       }),
       imageContext.of(imageNote.of(path)),
+      appearance.of([]),
       mode.of(presentation(isRich)),
       assists.of(writing(options, config)),
       syntaxHighlighting(markdownColors),

@@ -102,6 +102,7 @@ export function App() {
     setPanel("history");
   }
   useEffect(() => w.mount(parent.current!), [w]);
+  useEffect(() => w.setDark(dark), [w, dark]);
   useEffect(() => {
     const cleanups: Promise<() => void>[] = [];
     if (!isTauri()) return;
